@@ -4,6 +4,7 @@ import com.rodionov.remote.request.user.UserRequest
 import com.competra.UserEntity
 import com.competra.UserService
 import com.competra.data.requests.UserProfileRequest
+import com.competra.domain.diary.HeartRateProfile
 import com.competra.data.services.OrienteeringParticipantService
 import com.competra.data.util.requireEnv
 import io.ktor.server.auth.jwt.JWTPrincipal
@@ -139,6 +140,10 @@ fun Application.configureDatabases() {
         )
         // Добавляем колонки, которых может не быть в уже существующей таблице
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS track TEXT")
+        // Пульс тренировки (BLE-пульсометр в дневнике): строка HeartRateCodec + агрегаты. У старых тренировок — NULL.
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS hr_track TEXT")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS avg_heart_rate INTEGER")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS max_heart_rate INTEGER")
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.
@@ -276,6 +281,9 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_accepted_at BIGINT")
         // Пол пользователя, указывается при регистрации (MALE / FEMALE); у старых пользователей — NULL.
         exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR(10)")
+        // ЧСС макс и покоя — для пульсовых зон в дневнике; только в собственном профиле, в публичные ответы не попадают.
+        exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS max_heart_rate INTEGER")
+        exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS resting_heart_rate INTEGER")
         // Организатор произвольным текстом — для соревнований, чей организатор не зарегистрирован
         // в системе (например, оцифровка прошедших соревнований).
         exec("ALTER TABLE competitions ADD COLUMN IF NOT EXISTS organizer_name VARCHAR(200)")
@@ -568,7 +576,9 @@ fun Application.configureDatabases() {
                         avatarCropHeight = user.avatarCropHeight,
                         phoneNumber = user.phoneNumber,
                         email = user.email,
-                        qualification = emptyList()
+                        qualification = emptyList(),
+                        maxHeartRate = user.maxHeartRate,
+                        restingHeartRate = user.restingHeartRate
                     ),
                     token = TokenResponse(accessToken, refreshToken)
                 )
@@ -601,7 +611,9 @@ fun Application.configureDatabases() {
                             avatarCropHeight = user.avatarCropHeight,
                             phoneNumber = user.phoneNumber,
                             email = user.email,
-                            qualification = emptyList()
+                            qualification = emptyList(),
+                            maxHeartRate = user.maxHeartRate,
+                            restingHeartRate = user.restingHeartRate
                         )
                     })
                 } else {
@@ -623,6 +635,18 @@ fun Application.configureDatabases() {
                     })
                     return@patch
                 }
+                val updateHeartRate = request.updateHeartRate == true
+                val maxHeartRate = if (updateHeartRate) request.maxHeartRate else current.maxHeartRate
+                val restingHeartRate = if (updateHeartRate) request.restingHeartRate else current.restingHeartRate
+                if (updateHeartRate) {
+                    HeartRateProfile.validate(maxHeartRate, restingHeartRate)?.let { message ->
+                        call.respond(HttpStatusCode.BadRequest, CommonModel<Any>().also {
+                            it.status = 0
+                            it.errors = listOf(BaseError(400, message))
+                        })
+                        return@patch
+                    }
+                }
                 userService.update(userId, UserEntity(
                     id = userId,
                     firstName = request.firstName ?: current.firstName,
@@ -638,6 +662,8 @@ fun Application.configureDatabases() {
                     avatarCropHeight = request.avatarCropHeight ?: current.avatarCropHeight,
                     privacyAcceptedAt = current.privacyAcceptedAt,
                     gender = request.gender ?: current.gender,
+                    maxHeartRate = maxHeartRate,
+                    restingHeartRate = restingHeartRate,
                 ))
                 val updated = userService.read(userId)!!
                 participantService.syncRegistrationNames(
@@ -663,7 +689,9 @@ fun Application.configureDatabases() {
                         avatarCropHeight = updated.avatarCropHeight,
                         phoneNumber = updated.phoneNumber,
                         email = updated.email,
-                        qualification = emptyList()
+                        qualification = emptyList(),
+                        maxHeartRate = updated.maxHeartRate,
+                        restingHeartRate = updated.restingHeartRate
                     )
                 })
             }
@@ -777,7 +805,9 @@ fun Application.configureDatabases() {
                         avatarCropHeight = user.avatarCropHeight,
                         phoneNumber = user.phoneNumber,
                         email = user.email,
-                        qualification = emptyList()
+                        qualification = emptyList(),
+                        maxHeartRate = user.maxHeartRate,
+                        restingHeartRate = user.restingHeartRate
                     ),
                     token = TokenResponse(newAccessToken, newRefreshToken)
                 )

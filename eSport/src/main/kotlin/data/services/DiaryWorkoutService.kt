@@ -9,6 +9,7 @@ import com.competra.data.response.diary.BikeDetailsResponse
 import com.competra.data.response.diary.RunDetailsResponse
 import com.competra.data.response.diary.SkiDetailsResponse
 import com.competra.data.response.diary.WorkoutResponse
+import com.competra.domain.diary.HeartRateCodec
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.and
@@ -35,6 +36,8 @@ class DiaryWorkoutService {
             Workouts.selectAll().where { (Workouts.id eq id) and (Workouts.userId eq userId) }.singleOrNull()
         }
 
+        val heartRate = heartRateOf(req)
+
         val workoutId = if (existing != null) {
             Workouts.update({ (Workouts.id eq existing[Workouts.id]) and (Workouts.userId eq userId) }) {
                 it[sportType] = req.sportType
@@ -46,6 +49,9 @@ class DiaryWorkoutService {
                 it[elevationGainMeters] = req.elevationGainMeters
                 it[notes] = req.notes
                 it[track] = req.trackEncoded
+                it[hrTrack] = heartRate.encoded
+                it[avgHeartRate] = heartRate.avg
+                it[maxHeartRate] = heartRate.max
                 it[updatedAt] = now
             }
             existing[Workouts.id]
@@ -61,6 +67,9 @@ class DiaryWorkoutService {
                 it[elevationGainMeters] = req.elevationGainMeters
                 it[notes] = req.notes
                 it[track] = req.trackEncoded
+                it[hrTrack] = heartRate.encoded
+                it[avgHeartRate] = heartRate.avg
+                it[maxHeartRate] = heartRate.max
                 it[updatedAt] = now
             } get Workouts.id
         }
@@ -68,6 +77,27 @@ class DiaryWorkoutService {
         upsertDetails(workoutId, req)
 
         return Workouts.selectAll().where { Workouts.id eq workoutId }.single().toResponse()
+    }
+
+    private data class StoredHeartRate(val encoded: String?, val avg: Int?, val max: Int?)
+
+    /**
+     * Пульс к сохранению. Агрегаты пересчитываются по самой строке пульса, когда она есть: клиент
+     * мог прислать их пустыми или неправдоподобными. Без строки — агрегаты как прислал клиент, если
+     * они в допустимом диапазоне (ручной ввод в будущем).
+     */
+    private fun heartRateOf(req: WorkoutRequest): StoredHeartRate {
+        val encoded = req.heartRateEncoded?.takeIf { it.isNotBlank() }
+        if (encoded != null) {
+            val aggregates = HeartRateCodec.aggregates(HeartRateCodec.decode(req.startedAt ?: 0L, encoded))
+            if (aggregates != null) return StoredHeartRate(encoded, aggregates.avgBpm, aggregates.maxBpm)
+        }
+        val valid = HeartRateCodec.MIN_VALID_BPM..HeartRateCodec.MAX_VALID_BPM
+        return StoredHeartRate(
+            encoded = null,
+            avg = req.avgHeartRate?.takeIf { it in valid },
+            max = req.maxHeartRate?.takeIf { it in valid }
+        )
     }
 
     private fun upsertDetails(workoutId: Long, req: WorkoutRequest) {
@@ -125,6 +155,9 @@ class DiaryWorkoutService {
             elevationGainMeters = this[Workouts.elevationGainMeters],
             notes = this[Workouts.notes],
             trackEncoded = this[Workouts.track],
+            heartRateEncoded = this[Workouts.hrTrack],
+            avgHeartRate = this[Workouts.avgHeartRate],
+            maxHeartRate = this[Workouts.maxHeartRate],
             runDetails = run?.let { RunDetailsResponse(cadenceSpm = it[RunDetails.cadenceSpm]) },
             bikeDetails = bike?.let {
                 BikeDetailsResponse(cadenceRpm = it[BikeDetails.cadenceRpm], powerWatts = it[BikeDetails.powerWatts])

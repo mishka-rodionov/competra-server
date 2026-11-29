@@ -36,6 +36,14 @@
 | PATCH 🔒 | `/api/user/profile` | `UserProfileRequest` | Обновить профиль. Смена имени/фамилии переносится в регистрации пользователя на ещё не стартовавшие соревнования, если ФИО участника совпадает со старым ФИО профиля |
 | DELETE 🔒 | `/api/user/me` | — | Удалить аккаунт (участники обезличиваются, результаты сохраняются) |
 
+Профиль (`UserResponse`, snake_case) — только в ответах владельцу аккаунта (`verify_code`, `refresh_token`,
+`GET`/`PATCH /user/profile`). Поля пульса: `max_heart_rate`, `resting_heart_rate` (`Int?`, уд/мин) — для
+пульсовых зон дневника. В публичные ответы (участники, результаты, клубы) не попадают.
+
+`PATCH /user/profile` меняет ЧСС, только если передано `"update_heart_rate": true`: тогда `max_heart_rate` и
+`resting_heart_rate` заменяются переданными значениями (`null` сбрасывает). Без флага ЧСС не меняются. Проверка:
+каждое значение 30–250, покоя < макс; иначе HTTP 400 и `errors[0].message` с текстом для пользователя.
+
 ## Загрузка файлов — `Routing.kt`
 
 | Метод | Путь | Тело / параметры | Описание |
@@ -170,6 +178,15 @@
 | POST | `/api/diary/workouts` | `List<WorkoutRequest>` | Upsert тренировок (без server-wins/409) |
 | GET | `/api/diary/workouts` | — | Тренировки пользователя |
 | DELETE | `/api/diary/workouts/{id}` | — | Удалить тренировку |
+
+`WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType`, `status`, `scheduledDate`, `startedAt`,
+`durationSeconds`, `distanceMeters`, `elevationGainMeters`, `notes`, `trackEncoded`, `runDetails`/`bikeDetails`/`skiDetails`,
+в ответе — `updatedAt`. Пульс (BLE-пульсометр, только владелец):
+
+- `heartRateEncoded: String?` — отсчёты `tOffsetSec:bpm` через `;`, смещение в секундах от `startedAt`
+  (`domain/diary/HeartRateCodec.kt`, копии в Android и web);
+- `avgHeartRate: Int?`, `maxHeartRate: Int?` — средний и максимальный пульс. Если передана строка пульса,
+  сервер пересчитывает их по ней; без строки сохраняет присланные значения в диапазоне 25–240.
 
 ## Устройства и пуши — `data/routing/DeviceRouting.kt` 🔒
 

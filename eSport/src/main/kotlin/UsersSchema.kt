@@ -29,6 +29,10 @@ data class UserEntity(
     val privacyAcceptedAt: Long? = null,
     /** Пол пользователя; null — не указан (пользователи, зарегистрированные до появления поля). */
     val gender: Gender? = null,
+    /** ЧСС макс, уд/мин; null — не задана (зоны считаются по оценке от возраста). */
+    val maxHeartRate: Int? = null,
+    /** ЧСС покоя, уд/мин; null — не задана (зоны в процентах от ЧСС макс). */
+    val restingHeartRate: Int? = null,
 )
 
 class UserService(database: Database) {
@@ -48,6 +52,8 @@ class UserService(database: Database) {
         val avatarCropHeight = double("avatar_crop_height").nullable()
         val privacyAcceptedAt = long("privacy_accepted_at").nullable()
         val gender = enumerationByName("gender", 10, Gender::class).nullable()
+        val maxHeartRate = integer("max_heart_rate").nullable()
+        val restingHeartRate = integer("resting_heart_rate").nullable()
 
         override val primaryKey = PrimaryKey(id)
     }
@@ -74,6 +80,8 @@ class UserService(database: Database) {
             it[avatarCropHeight] = user.avatarCropHeight
             it[privacyAcceptedAt] = user.privacyAcceptedAt
             it[gender] = user.gender
+            it[maxHeartRate] = user.maxHeartRate
+            it[restingHeartRate] = user.restingHeartRate
         }[Users.id]
     }
 
@@ -97,6 +105,8 @@ class UserService(database: Database) {
                     avatarCropHeight = it[Users.avatarCropHeight],
                     privacyAcceptedAt = it[Users.privacyAcceptedAt],
                     gender = it[Users.gender],
+                    maxHeartRate = it[Users.maxHeartRate],
+                    restingHeartRate = it[Users.restingHeartRate],
                 ) }
                 .singleOrNull()
         }
@@ -118,6 +128,8 @@ class UserService(database: Database) {
                 it[avatarCropHeight] = user.avatarCropHeight
                 it[privacyAcceptedAt] = user.privacyAcceptedAt
                 it[gender] = user.gender
+                it[maxHeartRate] = user.maxHeartRate
+                it[restingHeartRate] = user.restingHeartRate
             }
         }
     }

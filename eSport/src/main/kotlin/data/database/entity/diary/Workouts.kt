@@ -16,6 +16,10 @@ object Workouts : Table("workouts") {
     val elevationGainMeters = integer("elevation_gain_meters").nullable()
     val notes = varchar("notes", 1000).nullable()
     val track = text("track").nullable()
+    /** Пульс тренировки, `HeartRateCodec` (`tOffsetSec:bpm;…`). Видит только владелец. */
+    val hrTrack = text("hr_track").nullable()
+    val avgHeartRate = integer("avg_heart_rate").nullable()
+    val maxHeartRate = integer("max_heart_rate").nullable()
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)
