@@ -183,7 +183,8 @@
 | GET | `/api/diary/training-courses/{id}` | — | Одна своя дистанция (и удалённая — для разбора старой тренировки); чужая — 404 |
 | DELETE | `/api/diary/training-courses/{id}` | — | Мягкое удаление (`isDeleted`), тренировки по дистанции и их разборы остаются |
 
-`WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType`, `status`, `scheduledDate`, `startedAt`,
+`WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType` (`RUNNING` / `CYCLING` / `SKIING` /
+`ORIENTEERING`), `status`, `scheduledDate`, `startedAt`,
 `durationSeconds`, `distanceMeters`, `elevationGainMeters`, `notes`, `trackEncoded`, `runDetails`/`bikeDetails`/`skiDetails`,
 в ответе — `updatedAt`. Пульс (BLE-пульсометр, только владелец):
 
@@ -194,7 +195,8 @@
 
 Тренировка азимута (`docs/specs/azimuth-training.md` в competra-android):
 
-- `trainingKind: "REGULAR" | "AZIMUTH"` — у обычной тренировки поля ниже не сохраняются. Запрос **без**
+- `trainingKind: "REGULAR" | "AZIMUTH"` — у обычной тренировки поля ниже не сохраняются. Азимутная тренировка —
+  вид спорта `ORIENTEERING` (записанные раньше бегом/лыжами переведены при старте сервера); Запрос **без**
   `trainingKind` (веб-редактор, версии приложения до тренировки азимута) поля азимута и итоги перегонов не
   меняет — правка заметки не сотрёт разбор; новая тренировка без поля — `REGULAR`;
 - `trainingCourseId: Long?` — серверный id тренировочной дистанции **того же** пользователя (чужая или

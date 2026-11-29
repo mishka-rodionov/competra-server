@@ -158,6 +158,9 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS azimuth_mode VARCHAR(20)")
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS corridor_half_width_m INTEGER")
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS median_gps_accuracy_m DOUBLE PRECISION")
+        // Вид спорта «Спортивное ориентирование»: азимутные тренировки первых версий записывались бегом или
+        // лыжами — переводим их в ORIENTEERING. Идемпотентно: повторный запуск ничего не меняет.
+        exec("UPDATE workouts SET sport_type = 'ORIENTEERING' WHERE training_kind = 'AZIMUTH' AND sport_type <> 'ORIENTEERING'")
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.
