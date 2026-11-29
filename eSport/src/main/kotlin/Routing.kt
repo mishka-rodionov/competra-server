@@ -35,6 +35,7 @@ import com.competra.data.services.RatingService
 import com.competra.data.services.RegistrationTeamService
 import com.competra.data.services.TeamMemberService
 import com.competra.data.services.TeamService
+import com.competra.data.services.PlannedSessionService
 import com.competra.data.services.TrainingCourseService
 import com.competra.data.services.UploadService
 import io.ktor.http.content.PartData
@@ -73,6 +74,7 @@ fun Application.configureRouting() {
     val competitionService = OrienteeringCompetitionService(fcmService, notificationLogService)
     val diaryWorkoutService = DiaryWorkoutService()
     val trainingCourseService = TrainingCourseService()
+    val plannedSessionService = PlannedSessionService()
     val clubService = ClubService()
     val clubMemberService = ClubMemberService()
     val clubJoinRequestService = ClubJoinRequestService()
@@ -139,7 +141,7 @@ fun Application.configureRouting() {
 
                 orienteeringRoutes(competitionService, groupService, participantService, resultService, distanceService, organizerService)
                 deviceRoutes(deviceTokenService, fcmService)
-                diaryRoutes(diaryWorkoutService, trainingCourseService)
+                diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService)
                 clubsRoutes(clubService, clubMemberService, clubJoinRequestService)
                 teamsRoutes(teamService, teamMemberService)
                 ratingRoutes(ratingService, participantLinkRequestService)

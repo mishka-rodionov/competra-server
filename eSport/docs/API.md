@@ -176,15 +176,20 @@
 | Метод | Путь | Тело / параметры | Описание |
 |---|---|---|---|
 | POST | `/api/diary/workouts` | `List<WorkoutRequest>` | Upsert тренировок (без server-wins/409) |
-| GET | `/api/diary/workouts` | — | Тренировки пользователя |
-| DELETE | `/api/diary/workouts/{id}` | — | Удалить тренировку |
+| GET | `/api/diary/workouts` | `includeDeleted` (опц., `true`) | Тренировки пользователя. С `includeDeleted=true` — ещё надгробия удалённых (`isDeleted: true`) для синка телефона; без параметра — только живые (веб, старые версии приложения) |
+| DELETE | `/api/diary/workouts/{id}` | — | Мягкое удаление (`isDeleted`): строка остаётся надгробием, трек, пульс, заметка и привязка к плану стираются. Upsert удалённой тренировки её не восстанавливает — в ответе надгробие |
 | POST | `/api/diary/training-courses` | `List<TrainingCourseRequest>` | Upsert тренировочных дистанций (без server-wins/409), ответ — в том же порядке |
 | GET | `/api/diary/training-courses` | — | Тренировочные дистанции пользователя, **включая удалённые** (`isDeleted: true`) — для синка |
 | GET | `/api/diary/training-courses/{id}` | — | Одна своя дистанция (и удалённая — для разбора старой тренировки); чужая — 404 |
 | DELETE | `/api/diary/training-courses/{id}` | — | Мягкое удаление (`isDeleted`), тренировки по дистанции и их разборы остаются |
+| POST | `/api/diary/planned-sessions` | `List<PlannedSessionRequest>` | Upsert плановых тренировок (без server-wins/409), ответ — в том же порядке. Неверная `plannedDate` — 400. Удалённая плановая правкой не восстанавливается — в ответе надгробие |
+| GET | `/api/diary/planned-sessions` | `from`, `to` (`YYYY-MM-DD`, опц., включительно) | Плановые пользователя, **включая удалённые** (`isDeleted: true`) — для синка. Неверный формат — 400 |
+| DELETE | `/api/diary/planned-sessions/{id}` | — | Мягкое удаление; привязанные тренировки остаются, ссылка `plannedSessionId` у них обнуляется |
 
 `WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType` (`RUNNING` / `CYCLING` / `SKIING` /
-`ORIENTEERING`), `status`, `scheduledDate`, `startedAt`,
+`ORIENTEERING` / `STRENGTH` — «Сила / ОФП», без трека и дистанции; сервер значение не проверяет, клиенты
+незнакомые виды пропускают), `status` (`COMPLETED` / `IN_PROGRESS`; `PLANNED` — устаревший, такие тренировки
+сервер при старте переводит в плановые, см. ниже), `scheduledDate`, `startedAt`,
 `durationSeconds`, `distanceMeters`, `elevationGainMeters`, `notes`, `trackEncoded`, `runDetails`/`bikeDetails`/`skiDetails`,
 в ответе — `updatedAt`. Пульс (BLE-пульсометр, только владелец):
 
@@ -209,6 +214,32 @@
   `+` справа от линии, `−` слева), `rmsDeviationMeters`, `finishMissMeters` (`null` — КП пропущен),
   `angularErrorDeg`, `outOfCorridorSeconds`, `searchSeconds`, `isSkipped`, `hasPoorGps`,
   `startOffsetSeconds` / `endOffsetSeconds` — начало и конец перегона в секундах от `startedAt`.
+
+План и факт (`docs/specs/training-plan.md` в competra-android, этап 2):
+
+- `plannedSessionId: Long?` — серверный id плановой тренировки **того же** пользователя, не удалённой (иначе
+  сохраняется `null`). Одна плановая — не больше одной тренировки: привязка переносит ссылку, у других
+  тренировок с этой плановой она обнуляется;
+- `workoutType: String?` — тип тренировки (`EASY` / `LONG` / `TEMPO` / `INTERVALS` / `TECHNIQUE` / `STRENGTH` /
+  `RECOVERY` / `RACE` / `OTHER`), неизвестное значение — `null`;
+- `rpe: Int?` — субъективная тяжесть 1–10 (вне шкалы — `null`). Нагрузку (sRPE, TRIMP) считают клиенты;
+- в ответе — `isDeleted` (надгробие, см. `GET ?includeDeleted=true`).
+
+Клиент, не знающий этих полей (версии приложения до плана тренировок), при правке тренировки сбросит их в `null`.
+
+`PlannedSessionRequest` / `PlannedSessionResponse`: `plannedSessionId`/`id`, `plannedDate` — день строкой
+`YYYY-MM-DD` (не Unix ms: план — это день, а не момент), `sportType` (обязателен), `workoutType` (неизвестное — `OTHER`),
+`trainingKind` (`REGULAR` / `AZIMUTH`), `title` (до 200 символов), `description` (задание целиком, до 2000),
+`targetDurationSeconds` (1 с – 24 ч), `targetDistanceMeters` (1 м – 1000 км), целевая интенсивность —
+`targetIntensityType` (`HEART_RATE_ZONE` со значением 1–5 или `RPE` со значением 1–10) и `targetIntensityValue`
+(вне диапазона — интенсивность не задана), `trainingCourseId` (своя тренировочная дистанция азимута, иначе `null`),
+`sortOrder` (порядок в дне). В ответе — ещё `isDeleted`, `updatedAt`. Статус плановой («Выполнена» /
+«Пропущена» / «Сегодня» / «Впереди») не хранится — его выводят клиенты по привязанной тренировке и дате.
+В базе у плановой есть `author_user_id` (задел под тренера, пока равен владельцу).
+
+При старте сервера тренировки со статусом `PLANNED` переводятся в плановые (день — по `scheduledDate` в поясе
+Europe/Moscow, задание — из заметки, цели — из длительности и дистанции), а сами тренировки мягко удаляются.
+Идемпотентно: повторный старт дублей не создаёт.
 
 `TrainingCourseRequest` / `TrainingCourseResponse`: `trainingCourseId`/`id`, `name`, `points`
 (`[{label, latitude, longitude}]`, по порядку: старт, КП…, финиш; минимум 2 точки, иначе 400; точки с

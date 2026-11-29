@@ -31,6 +31,15 @@ data class WorkoutRequest(
     @SerializedName("medianGpsAccuracyMeters") val medianGpsAccuracyMeters: Double? = null,
     /** Итоги перегонов азимутной тренировки; заменяют сохранённые целиком. */
     @SerializedName("azimuthLegs") val azimuthLegs: List<AzimuthLegResultDto>? = null,
+    /**
+     * Серверный id плановой тренировки того же пользователя (не удалённой); иначе сохраняется null.
+     * Привязка переносит ссылку: у других тренировок с этой плановой она обнуляется.
+     */
+    @SerializedName("plannedSessionId") val plannedSessionId: Long? = null,
+    /** `WorkoutType`; null и неизвестное значение — не указан. */
+    @SerializedName("workoutType") val workoutType: String? = null,
+    /** Субъективная тяжесть 1–10; вне шкалы — не поставлена. */
+    @SerializedName("rpe") val rpe: Int? = null,
     @SerializedName("runDetails") val runDetails: RunDetailsRequest? = null,
     @SerializedName("bikeDetails") val bikeDetails: BikeDetailsRequest? = null,
     @SerializedName("skiDetails") val skiDetails: SkiDetailsRequest? = null

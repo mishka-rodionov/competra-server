@@ -23,6 +23,11 @@ data class WorkoutResponse(
     @SerializedName("corridorHalfWidthMeters") val corridorHalfWidthMeters: Int? = null,
     @SerializedName("medianGpsAccuracyMeters") val medianGpsAccuracyMeters: Double? = null,
     @SerializedName("azimuthLegs") val azimuthLegs: List<AzimuthLegResultDto> = emptyList(),
+    @SerializedName("plannedSessionId") val plannedSessionId: Long? = null,
+    @SerializedName("workoutType") val workoutType: String? = null,
+    @SerializedName("rpe") val rpe: Int? = null,
+    /** Надгробие удалённой тренировки — только в `GET /diary/workouts?includeDeleted=true` и в ответе upsert. */
+    @SerializedName("isDeleted") val isDeleted: Boolean = false,
     @SerializedName("runDetails") val runDetails: RunDetailsResponse? = null,
     @SerializedName("bikeDetails") val bikeDetails: BikeDetailsResponse? = null,
     @SerializedName("skiDetails") val skiDetails: SkiDetailsResponse? = null,

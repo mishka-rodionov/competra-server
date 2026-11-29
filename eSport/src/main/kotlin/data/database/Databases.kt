@@ -36,6 +36,7 @@ import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
+import com.competra.data.database.entity.diary.PlannedSessions
 import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.data.requests.CodeVerificationRequest
@@ -124,6 +125,7 @@ fun Application.configureDatabases() {
             RefreshTokens,
             DeviceTokens,
             TrainingCourses,
+            PlannedSessions,
             Workouts,
             AzimuthLegResults,
             RunDetails,
@@ -161,6 +163,16 @@ fun Application.configureDatabases() {
         // Вид спорта «Спортивное ориентирование»: азимутные тренировки первых версий записывались бегом или
         // лыжами — переводим их в ORIENTEERING. Идемпотентно: повторный запуск ничего не меняет.
         exec("UPDATE workouts SET sport_type = 'ORIENTEERING' WHERE training_kind = 'AZIMUTH' AND sport_type <> 'ORIENTEERING'")
+        // План и факт (training-plan.md, этап 2): таблицу planned_sessions создаёт SchemaUtils.create выше.
+        exec(
+            "ALTER TABLE workouts ADD COLUMN IF NOT EXISTS planned_session_id BIGINT " +
+                "REFERENCES planned_sessions(id) ON DELETE SET NULL"
+        )
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS workout_type VARCHAR(20)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS rpe INTEGER CONSTRAINT chk_workouts_rpe CHECK (rpe BETWEEN 1 AND 10)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE")
+        // Старые PLANNED-тренировки → плановые; идемпотентно (переведённые мягко удаляются).
+        PlannedWorkoutsMigration.migrate()
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.

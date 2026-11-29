@@ -1,10 +1,12 @@
 package com.competra.data.routing
 
+import com.competra.data.requests.diary.PlannedSessionRequest
 import com.competra.data.requests.diary.TrainingCourseRequest
 import com.competra.data.requests.diary.WorkoutRequest
 import com.competra.data.response.base.BaseError
 import com.competra.data.response.base.CommonModel
 import com.competra.data.services.DiaryWorkoutService
+import com.competra.data.services.PlannedSessionService
 import com.competra.data.services.TrainingCourseService
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -13,6 +15,7 @@ import io.ktor.server.auth.jwt.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import com.competra.domain.diary.PlannedSessions as PlanRules
 
 /**
  * Роуты тренировочного дневника. Вызывается из уже аутентифицированного блока
@@ -20,7 +23,11 @@ import io.ktor.server.routing.*
  * orienteering — без server-wins/409: тренировки всегда однопользовательские,
  * upsert просто перезаписывает запись владельца.
  */
-fun Route.diaryRoutes(diaryWorkoutService: DiaryWorkoutService, trainingCourseService: TrainingCourseService) {
+fun Route.diaryRoutes(
+    diaryWorkoutService: DiaryWorkoutService,
+    trainingCourseService: TrainingCourseService,
+    plannedSessionService: PlannedSessionService
+) {
     post("/diary/workouts") {
         val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
             ?: return@post call.respond(
@@ -41,7 +48,9 @@ fun Route.diaryRoutes(diaryWorkoutService: DiaryWorkoutService, trainingCourseSe
                 HttpStatusCode.Unauthorized,
                 CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(401, "Unauthorized")) }
             )
-        val result = diaryWorkoutService.getByUser(userId)
+        // Надгробия удалённых — только по явному запросу (синк телефона): старые клиенты поля isDeleted не знают.
+        val includeDeleted = call.request.queryParameters["includeDeleted"]?.toBooleanStrictOrNull() ?: false
+        val result = diaryWorkoutService.getByUser(userId, includeDeleted)
         call.respond(CommonModel<Any>().also { model ->
             model.status = 1
             model.result = result
@@ -64,6 +73,7 @@ fun Route.diaryRoutes(diaryWorkoutService: DiaryWorkoutService, trainingCourseSe
     }
 
     trainingCourseRoutes(trainingCourseService)
+    plannedSessionRoutes(plannedSessionService)
 }
 
 private fun unauthorized() = CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(401, "Unauthorized")) }
@@ -113,6 +123,49 @@ private fun Route.trainingCourseRoutes(service: TrainingCourseService) {
     }
 
     delete("/diary/training-courses/{id}") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@delete call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val id = call.parameters["id"]?.toLongOrNull()
+            ?: return@delete call.respond(HttpStatusCode.BadRequest, badRequest("id is required"))
+        service.markDeleted(id, userId)
+        call.respond(CommonModel<Any>().also { it.status = 1 })
+    }
+}
+
+/**
+ * Плановые тренировки (план и факт, этап 2 `training-plan.md`). Только свои: каждый запрос ограничен
+ * userId из токена. Без 409 (last-write-wins), удаление мягкое.
+ */
+private fun Route.plannedSessionRoutes(service: PlannedSessionService) {
+    post("/diary/planned-sessions") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@post call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val requests = call.receive<List<PlannedSessionRequest>>()
+        val result = service.upsertAll(userId, requests)
+        call.respond(CommonModel<Any>().also { model ->
+            model.status = 1
+            model.result = result
+        })
+    }
+
+    get("/diary/planned-sessions") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@get call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val fromParam = call.request.queryParameters["from"]
+        val toParam = call.request.queryParameters["to"]
+        val from = fromParam?.let { PlanRules.plannedDateOf(it) }
+        val to = toParam?.let { PlanRules.plannedDateOf(it) }
+        if ((fromParam != null && from == null) || (toParam != null && to == null)) {
+            return@get call.respond(HttpStatusCode.BadRequest, badRequest("from/to must be YYYY-MM-DD"))
+        }
+        val result = service.getByUser(userId, from, to)
+        call.respond(CommonModel<Any>().also { model ->
+            model.status = 1
+            model.result = result
+        })
+    }
+
+    delete("/diary/planned-sessions/{id}") {
         val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
             ?: return@delete call.respond(HttpStatusCode.Unauthorized, unauthorized())
         val id = call.parameters["id"]?.toLongOrNull()

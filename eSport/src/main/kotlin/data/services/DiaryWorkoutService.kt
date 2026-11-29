@@ -2,6 +2,7 @@ package com.competra.data.services
 
 import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.BikeDetails
+import com.competra.data.database.entity.diary.PlannedSessions
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
 import com.competra.data.database.entity.diary.TrainingCourses
@@ -14,10 +15,12 @@ import com.competra.data.response.diary.SkiDetailsResponse
 import com.competra.data.response.diary.WorkoutResponse
 import com.competra.domain.diary.AzimuthTraining
 import com.competra.domain.diary.HeartRateCodec
+import com.competra.domain.diary.PlannedSessions as PlanRules
 import com.competra.domain.diary.TrainingKind
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -29,6 +32,10 @@ import org.jetbrains.exposed.v1.jdbc.update
  * Тренировочный дневник — независимый домен без конфликт-резолвинга (в отличие от
  * orienteering-сервисов): тренировки всегда однопользовательские, поэтому upsert всегда
  * перезаписывает запись владельца (last-write-wins), без сравнения updatedAt и без 409.
+ *
+ * Удаление мягкое (`is_deleted`, спека `training-plan.md`, раздел 7.3): надгробие отдаётся в
+ * `GET ?includeDeleted=true`, по нему телефон убирает тренировку, удалённую в вебе. Удаление
+ * побеждает: upsert удалённой тренировки её не восстанавливает.
  */
 class DiaryWorkoutService {
 
@@ -42,8 +49,14 @@ class DiaryWorkoutService {
             Workouts.selectAll().where { (Workouts.id eq id) and (Workouts.userId eq userId) }.singleOrNull()
         }
 
+        // Удалённую не восстанавливаем — клиент получит надгробие и уберёт тренировку у себя.
+        if (existing != null && existing[Workouts.isDeleted]) return existing.toResponse()
+
         val heartRate = heartRateOf(req)
         val azimuth = azimuthOf(userId, req)
+        val plannedSession = plannedSessionIdOf(userId, req.plannedSessionId)
+        val type = PlanRules.workoutTypeOf(req.workoutType)?.name
+        val rpeValue = PlanRules.rpeOf(req.rpe)
 
         val workoutId = if (existing != null) {
             Workouts.update({ (Workouts.id eq existing[Workouts.id]) and (Workouts.userId eq userId) }) {
@@ -66,6 +79,9 @@ class DiaryWorkoutService {
                     it[corridorHalfWidthMeters] = azimuth.corridorHalfWidth
                     it[medianGpsAccuracyMeters] = azimuth.medianAccuracy
                 }
+                it[plannedSessionId] = plannedSession
+                it[workoutType] = type
+                it[rpe] = rpeValue
                 it[updatedAt] = now
             }
             existing[Workouts.id]
@@ -91,10 +107,14 @@ class DiaryWorkoutService {
                     it[corridorHalfWidthMeters] = azimuth.corridorHalfWidth
                     it[medianGpsAccuracyMeters] = azimuth.medianAccuracy
                 }
+                it[plannedSessionId] = plannedSession
+                it[workoutType] = type
+                it[rpe] = rpeValue
                 it[updatedAt] = now
             } get Workouts.id
         }
 
+        if (plannedSession != null) movePlannedSessionLink(userId, plannedSession, workoutId, now)
         upsertDetails(workoutId, req)
         // Клиент без полей азимута (веб-редактор, старые версии приложения) их не трогает.
         if (azimuth != null && req.azimuthLegs != null) {
@@ -104,6 +124,25 @@ class DiaryWorkoutService {
         }
 
         return Workouts.selectAll().where { Workouts.id eq workoutId }.single().toResponse()
+    }
+
+    /**
+     * Плановая для привязки: только своя и не удалённая, иначе `null` (ссылка не сохраняется).
+     */
+    private fun plannedSessionIdOf(userId: String, id: Long?): Long? = id?.takeIf {
+        !PlannedSessions.selectAll()
+            .where { (PlannedSessions.id eq it) and (PlannedSessions.userId eq userId) and (PlannedSessions.isDeleted eq false) }
+            .empty()
+    }
+
+    /** Одна плановая — не больше одной тренировки: повторная привязка переносит ссылку. */
+    private fun movePlannedSessionLink(userId: String, plannedSessionId: Long, workoutId: Long, now: Long) {
+        Workouts.update({
+            (Workouts.userId eq userId) and (Workouts.plannedSessionId eq plannedSessionId) and (Workouts.id neq workoutId)
+        }) {
+            it[Workouts.plannedSessionId] = null
+            it[updatedAt] = now
+        }
     }
 
     private data class StoredHeartRate(val encoded: String?, val avg: Int?, val max: Int?)
@@ -215,13 +254,32 @@ class DiaryWorkoutService {
         }
     }
 
-    suspend fun getByUser(userId: String): List<WorkoutResponse> = dbQuery {
-        Workouts.selectAll().where { Workouts.userId eq userId }.map { it.toResponse() }
+    /**
+     * Тренировки пользователя. [includeDeleted] — с надгробиями удалённых (`isDeleted: true`): их просит
+     * синк телефона; веб и версии приложения до плана тренировок получают только живые.
+     */
+    suspend fun getByUser(userId: String, includeDeleted: Boolean = false): List<WorkoutResponse> = dbQuery {
+        Workouts.selectAll()
+            .where {
+                if (includeDeleted) Workouts.userId eq userId
+                else (Workouts.userId eq userId) and (Workouts.isDeleted eq false)
+            }
+            .map { it.toResponse() }
     }
 
+    /**
+     * Мягко удаляет тренировку владельца: строка остаётся надгробием для синка, а трек, пульс, заметка и
+     * привязка к плану стираются (плановая снова становится «Впереди» / «Пропущена»).
+     */
     suspend fun deleteById(id: Long, userId: String): Boolean = dbQuery {
-        @Suppress("DEPRECATION")
-        Workouts.deleteWhere { (Workouts.id eq id) and (Workouts.userId eq userId) } > 0
+        Workouts.update({ (Workouts.id eq id) and (Workouts.userId eq userId) }) {
+            it[isDeleted] = true
+            it[plannedSessionId] = null
+            it[track] = null
+            it[hrTrack] = null
+            it[notes] = null
+            it[updatedAt] = System.currentTimeMillis()
+        } > 0
     }
 
     private fun ResultRow.toResponse(): WorkoutResponse {
@@ -254,6 +312,10 @@ class DiaryWorkoutService {
             corridorHalfWidthMeters = this[Workouts.corridorHalfWidthMeters],
             medianGpsAccuracyMeters = this[Workouts.medianGpsAccuracyMeters],
             azimuthLegs = legs,
+            plannedSessionId = this[Workouts.plannedSessionId],
+            workoutType = this[Workouts.workoutType],
+            rpe = this[Workouts.rpe],
+            isDeleted = this[Workouts.isDeleted],
             runDetails = run?.let { RunDetailsResponse(cadenceSpm = it[RunDetails.cadenceSpm]) },
             bikeDetails = bike?.let {
                 BikeDetailsResponse(cadenceRpm = it[BikeDetails.cadenceRpm], powerWatts = it[BikeDetails.powerWatts])

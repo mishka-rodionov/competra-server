@@ -2,6 +2,9 @@ package com.competra.data.database.entity.diary
 
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.lessEq
 
 /** Тренировочный дневник — независимый домен, не связан с Competitions. */
 object Workouts : Table("workouts") {
@@ -31,6 +34,16 @@ object Workouts : Table("workouts") {
     val corridorHalfWidthMeters = integer("corridor_half_width_m").nullable()
     /** Медианная точность GPS за тренировку, м — для подстройки порогов азимута. */
     val medianGpsAccuracyMeters = double("median_gps_accuracy_m").nullable()
+    /** Плановая тренировка, по которой выполнена эта (того же владельца). Одна плановая — не больше одной тренировки. */
+    val plannedSessionId = long("planned_session_id")
+        .references(PlannedSessions.id, onDelete = ReferenceOption.SET_NULL)
+        .nullable()
+    /** Тип тренировки (`WorkoutType`), `null` — не указан. */
+    val workoutType = varchar("workout_type", 20).nullable()
+    /** Субъективная тяжесть 1–10; `null` — не поставлена (тогда нагрузка тренировки не считается). */
+    val rpe = integer("rpe").nullable().check("chk_workouts_rpe") { (it greaterEq 1) and (it lessEq 10) }
+    /** Мягкое удаление: надгробие отдаётся в `GET ?includeDeleted=true`, чтобы телефон убрал тренировку. */
+    val isDeleted = bool("is_deleted").default(false)
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)
