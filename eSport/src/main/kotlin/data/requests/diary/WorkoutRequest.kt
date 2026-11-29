@@ -21,6 +21,16 @@ data class WorkoutRequest(
     @SerializedName("heartRateEncoded") val heartRateEncoded: String? = null,
     @SerializedName("avgHeartRate") val avgHeartRate: Int? = null,
     @SerializedName("maxHeartRate") val maxHeartRate: Int? = null,
+    /** REGULAR (по умолчанию) / AZIMUTH. */
+    @SerializedName("trainingKind") val trainingKind: String? = null,
+    /** Серверный id тренировочной дистанции того же пользователя; чужая или неизвестная — сохраняется null. */
+    @SerializedName("trainingCourseId") val trainingCourseId: Long? = null,
+    /** BLIND / CORRIDOR / COACH. */
+    @SerializedName("azimuthMode") val azimuthMode: String? = null,
+    @SerializedName("corridorHalfWidthMeters") val corridorHalfWidthMeters: Int? = null,
+    @SerializedName("medianGpsAccuracyMeters") val medianGpsAccuracyMeters: Double? = null,
+    /** Итоги перегонов азимутной тренировки; заменяют сохранённые целиком. */
+    @SerializedName("azimuthLegs") val azimuthLegs: List<AzimuthLegResultDto>? = null,
     @SerializedName("runDetails") val runDetails: RunDetailsRequest? = null,
     @SerializedName("bikeDetails") val bikeDetails: BikeDetailsRequest? = null,
     @SerializedName("skiDetails") val skiDetails: SkiDetailsRequest? = null

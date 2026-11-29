@@ -1,5 +1,6 @@
 package com.competra.data.response.diary
 
+import com.competra.data.requests.diary.AzimuthLegResultDto
 import com.google.gson.annotations.SerializedName
 
 data class WorkoutResponse(
@@ -16,6 +17,12 @@ data class WorkoutResponse(
     @SerializedName("heartRateEncoded") val heartRateEncoded: String? = null,
     @SerializedName("avgHeartRate") val avgHeartRate: Int? = null,
     @SerializedName("maxHeartRate") val maxHeartRate: Int? = null,
+    @SerializedName("trainingKind") val trainingKind: String = "REGULAR",
+    @SerializedName("trainingCourseId") val trainingCourseId: Long? = null,
+    @SerializedName("azimuthMode") val azimuthMode: String? = null,
+    @SerializedName("corridorHalfWidthMeters") val corridorHalfWidthMeters: Int? = null,
+    @SerializedName("medianGpsAccuracyMeters") val medianGpsAccuracyMeters: Double? = null,
+    @SerializedName("azimuthLegs") val azimuthLegs: List<AzimuthLegResultDto> = emptyList(),
     @SerializedName("runDetails") val runDetails: RunDetailsResponse? = null,
     @SerializedName("bikeDetails") val bikeDetails: BikeDetailsResponse? = null,
     @SerializedName("skiDetails") val skiDetails: SkiDetailsResponse? = null,

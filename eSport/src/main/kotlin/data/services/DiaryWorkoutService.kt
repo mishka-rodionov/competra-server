@@ -1,19 +1,25 @@
 package com.competra.data.services
 
+import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
+import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
+import com.competra.data.requests.diary.AzimuthLegResultDto
 import com.competra.data.requests.diary.WorkoutRequest
 import com.competra.data.response.diary.BikeDetailsResponse
 import com.competra.data.response.diary.RunDetailsResponse
 import com.competra.data.response.diary.SkiDetailsResponse
 import com.competra.data.response.diary.WorkoutResponse
+import com.competra.domain.diary.AzimuthTraining
 import com.competra.domain.diary.HeartRateCodec
+import com.competra.domain.diary.TrainingKind
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import com.competra.data.database.ioTransaction
@@ -37,6 +43,7 @@ class DiaryWorkoutService {
         }
 
         val heartRate = heartRateOf(req)
+        val azimuth = azimuthOf(userId, req)
 
         val workoutId = if (existing != null) {
             Workouts.update({ (Workouts.id eq existing[Workouts.id]) and (Workouts.userId eq userId) }) {
@@ -52,6 +59,13 @@ class DiaryWorkoutService {
                 it[hrTrack] = heartRate.encoded
                 it[avgHeartRate] = heartRate.avg
                 it[maxHeartRate] = heartRate.max
+                if (azimuth != null) {
+                    it[trainingKind] = azimuth.kind.name
+                    it[trainingCourseId] = azimuth.courseId
+                    it[azimuthMode] = azimuth.mode
+                    it[corridorHalfWidthMeters] = azimuth.corridorHalfWidth
+                    it[medianGpsAccuracyMeters] = azimuth.medianAccuracy
+                }
                 it[updatedAt] = now
             }
             existing[Workouts.id]
@@ -70,11 +84,24 @@ class DiaryWorkoutService {
                 it[hrTrack] = heartRate.encoded
                 it[avgHeartRate] = heartRate.avg
                 it[maxHeartRate] = heartRate.max
+                if (azimuth != null) {
+                    it[trainingKind] = azimuth.kind.name
+                    it[trainingCourseId] = azimuth.courseId
+                    it[azimuthMode] = azimuth.mode
+                    it[corridorHalfWidthMeters] = azimuth.corridorHalfWidth
+                    it[medianGpsAccuracyMeters] = azimuth.medianAccuracy
+                }
                 it[updatedAt] = now
             } get Workouts.id
         }
 
         upsertDetails(workoutId, req)
+        // Клиент без полей азимута (веб-редактор, старые версии приложения) их не трогает.
+        if (azimuth != null && req.azimuthLegs != null) {
+            upsertAzimuthLegs(workoutId, if (azimuth.kind == TrainingKind.AZIMUTH) req.azimuthLegs else emptyList())
+        } else if (azimuth?.kind == TrainingKind.REGULAR) {
+            upsertAzimuthLegs(workoutId, emptyList())
+        }
 
         return Workouts.selectAll().where { Workouts.id eq workoutId }.single().toResponse()
     }
@@ -98,6 +125,65 @@ class DiaryWorkoutService {
             avg = req.avgHeartRate?.takeIf { it in valid },
             max = req.maxHeartRate?.takeIf { it in valid }
         )
+    }
+
+    private data class StoredAzimuth(
+        val kind: TrainingKind,
+        val courseId: Long?,
+        val mode: String?,
+        val corridorHalfWidth: Int?,
+        val medianAccuracy: Double?
+    )
+
+    /**
+     * Поля азимутной тренировки. Дистанция принимается, только если она принадлежит тому же
+     * пользователю — иначе ссылка сохраняется пустой. У обычной тренировки поля азимута пусты.
+     * `null` — клиент не прислал `trainingKind` (веб-редактор, версии приложения до тренировки
+     * азимута): сохранённые поля азимута и итоги перегонов не трогаем, иначе правка их сотрёт.
+     */
+    private fun azimuthOf(userId: String, req: WorkoutRequest): StoredAzimuth? {
+        if (req.trainingKind == null) return null
+        val kind = AzimuthTraining.trainingKindOf(req.trainingKind)
+        if (kind != TrainingKind.AZIMUTH) return StoredAzimuth(kind, null, null, null, AzimuthTraining.medianAccuracyOf(req.medianGpsAccuracyMeters))
+        val courseId = req.trainingCourseId?.takeIf { id ->
+            !TrainingCourses.selectAll()
+                .where { (TrainingCourses.id eq id) and (TrainingCourses.userId eq userId) }
+                .empty()
+        }
+        return StoredAzimuth(
+            kind = kind,
+            courseId = courseId,
+            mode = AzimuthTraining.azimuthModeOf(req.azimuthMode)?.name,
+            corridorHalfWidth = AzimuthTraining.corridorHalfWidthOf(req.corridorHalfWidthMeters),
+            medianAccuracy = AzimuthTraining.medianAccuracyOf(req.medianGpsAccuracyMeters)
+        )
+    }
+
+    /** Итоги перегонов заменяются целиком: телефон всегда присылает полный список. */
+    private fun upsertAzimuthLegs(workoutId: Long, legs: List<AzimuthLegResultDto>) {
+        @Suppress("DEPRECATION")
+        AzimuthLegResults.deleteWhere { AzimuthLegResults.workoutId eq workoutId }
+        val unique = legs.filter { it.legIndex >= 0 }.distinctBy { it.legIndex }.sortedBy { it.legIndex }
+        if (unique.isEmpty()) return
+        AzimuthLegResults.batchInsert(unique) { leg ->
+            this[AzimuthLegResults.workoutId] = workoutId
+            this[AzimuthLegResults.legIndex] = leg.legIndex
+            this[AzimuthLegResults.fromLabel] = leg.fromLabel.take(AzimuthTraining.MAX_LABEL_LENGTH)
+            this[AzimuthLegResults.toLabel] = leg.toLabel.take(AzimuthTraining.MAX_LABEL_LENGTH)
+            this[AzimuthLegResults.lengthMeters] = leg.lengthMeters.coerceAtLeast(0)
+            this[AzimuthLegResults.durationSeconds] = leg.durationSeconds
+            this[AzimuthLegResults.maxDeviationMeters] = leg.maxDeviationMeters
+            this[AzimuthLegResults.meanDeviationMeters] = leg.meanDeviationMeters
+            this[AzimuthLegResults.rmsDeviationMeters] = leg.rmsDeviationMeters
+            this[AzimuthLegResults.finishMissMeters] = leg.finishMissMeters
+            this[AzimuthLegResults.angularErrorDeg] = leg.angularErrorDeg?.takeIf { it.isFinite() }
+            this[AzimuthLegResults.outOfCorridorSeconds] = leg.outOfCorridorSeconds
+            this[AzimuthLegResults.searchSeconds] = leg.searchSeconds
+            this[AzimuthLegResults.isSkipped] = leg.isSkipped
+            this[AzimuthLegResults.hasPoorGps] = leg.hasPoorGps
+            this[AzimuthLegResults.startOffsetSeconds] = leg.startOffsetSeconds
+            this[AzimuthLegResults.endOffsetSeconds] = leg.endOffsetSeconds
+        }
     }
 
     private fun upsertDetails(workoutId: Long, req: WorkoutRequest) {
@@ -143,6 +229,10 @@ class DiaryWorkoutService {
         val run = RunDetails.selectAll().where { RunDetails.workoutId eq workoutId }.singleOrNull()
         val bike = BikeDetails.selectAll().where { BikeDetails.workoutId eq workoutId }.singleOrNull()
         val ski = SkiDetails.selectAll().where { SkiDetails.workoutId eq workoutId }.singleOrNull()
+        val legs = AzimuthLegResults.selectAll()
+            .where { AzimuthLegResults.workoutId eq workoutId }
+            .orderBy(AzimuthLegResults.legIndex)
+            .map { it.toLegDto() }
 
         return WorkoutResponse(
             id = workoutId,
@@ -158,6 +248,12 @@ class DiaryWorkoutService {
             heartRateEncoded = this[Workouts.hrTrack],
             avgHeartRate = this[Workouts.avgHeartRate],
             maxHeartRate = this[Workouts.maxHeartRate],
+            trainingKind = this[Workouts.trainingKind],
+            trainingCourseId = this[Workouts.trainingCourseId],
+            azimuthMode = this[Workouts.azimuthMode],
+            corridorHalfWidthMeters = this[Workouts.corridorHalfWidthMeters],
+            medianGpsAccuracyMeters = this[Workouts.medianGpsAccuracyMeters],
+            azimuthLegs = legs,
             runDetails = run?.let { RunDetailsResponse(cadenceSpm = it[RunDetails.cadenceSpm]) },
             bikeDetails = bike?.let {
                 BikeDetailsResponse(cadenceRpm = it[BikeDetails.cadenceRpm], powerWatts = it[BikeDetails.powerWatts])
@@ -166,6 +262,25 @@ class DiaryWorkoutService {
             updatedAt = this[Workouts.updatedAt]
         )
     }
+
+    private fun ResultRow.toLegDto(): AzimuthLegResultDto = AzimuthLegResultDto(
+        legIndex = this[AzimuthLegResults.legIndex],
+        fromLabel = this[AzimuthLegResults.fromLabel],
+        toLabel = this[AzimuthLegResults.toLabel],
+        lengthMeters = this[AzimuthLegResults.lengthMeters],
+        durationSeconds = this[AzimuthLegResults.durationSeconds],
+        maxDeviationMeters = this[AzimuthLegResults.maxDeviationMeters],
+        meanDeviationMeters = this[AzimuthLegResults.meanDeviationMeters],
+        rmsDeviationMeters = this[AzimuthLegResults.rmsDeviationMeters],
+        finishMissMeters = this[AzimuthLegResults.finishMissMeters],
+        angularErrorDeg = this[AzimuthLegResults.angularErrorDeg],
+        outOfCorridorSeconds = this[AzimuthLegResults.outOfCorridorSeconds],
+        searchSeconds = this[AzimuthLegResults.searchSeconds],
+        isSkipped = this[AzimuthLegResults.isSkipped],
+        hasPoorGps = this[AzimuthLegResults.hasPoorGps],
+        startOffsetSeconds = this[AzimuthLegResults.startOffsetSeconds],
+        endOffsetSeconds = this[AzimuthLegResults.endOffsetSeconds]
+    )
 
     private suspend fun <T> dbQuery(block: suspend () -> T): T =
         ioTransaction { block() }

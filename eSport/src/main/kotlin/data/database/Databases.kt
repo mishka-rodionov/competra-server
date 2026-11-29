@@ -32,9 +32,11 @@ import com.competra.data.database.entity.rating.RatingCompetitions
 import com.competra.data.database.entity.rating.RatingGroupMappings
 import com.competra.data.database.entity.rating.RatingGroups
 import com.competra.data.database.entity.rating.RatingSeries
+import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
+import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.data.requests.CodeVerificationRequest
 import com.competra.data.requests.EmailRequest
@@ -121,7 +123,9 @@ fun Application.configureDatabases() {
             SplitTimes,
             RefreshTokens,
             DeviceTokens,
+            TrainingCourses,
             Workouts,
+            AzimuthLegResults,
             RunDetails,
             BikeDetails,
             SkiDetails,
@@ -144,6 +148,16 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS hr_track TEXT")
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS avg_heart_rate INTEGER")
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS max_heart_rate INTEGER")
+        // Тренировка азимута: вид тренировки, тренировочная дистанция, режим, коридор, медиана точности GPS.
+        // Таблицы training_courses / azimuth_leg_results создаёт SchemaUtils.create выше.
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS training_kind VARCHAR(20) NOT NULL DEFAULT 'REGULAR'")
+        exec(
+            "ALTER TABLE workouts ADD COLUMN IF NOT EXISTS training_course_id BIGINT " +
+                "REFERENCES training_courses(id) ON DELETE SET NULL"
+        )
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS azimuth_mode VARCHAR(20)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS corridor_half_width_m INTEGER")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS median_gps_accuracy_m DOUBLE PRECISION")
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.

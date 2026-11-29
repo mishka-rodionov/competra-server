@@ -20,6 +20,17 @@ object Workouts : Table("workouts") {
     val hrTrack = text("hr_track").nullable()
     val avgHeartRate = integer("avg_heart_rate").nullable()
     val maxHeartRate = integer("max_heart_rate").nullable()
+    /** REGULAR — обычная тренировка, AZIMUTH — тренировка азимута по тренировочной дистанции. */
+    val trainingKind = varchar("training_kind", 20).default("REGULAR")
+    /** Тренировочная дистанция азимутной тренировки (того же владельца). */
+    val trainingCourseId = long("training_course_id")
+        .references(TrainingCourses.id, onDelete = ReferenceOption.SET_NULL)
+        .nullable()
+    /** BLIND / CORRIDOR / COACH. */
+    val azimuthMode = varchar("azimuth_mode", 20).nullable()
+    val corridorHalfWidthMeters = integer("corridor_half_width_m").nullable()
+    /** Медианная точность GPS за тренировку, м — для подстройки порогов азимута. */
+    val medianGpsAccuracyMeters = double("median_gps_accuracy_m").nullable()
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)

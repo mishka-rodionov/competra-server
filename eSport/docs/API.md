@@ -178,6 +178,10 @@
 | POST | `/api/diary/workouts` | `List<WorkoutRequest>` | Upsert тренировок (без server-wins/409) |
 | GET | `/api/diary/workouts` | — | Тренировки пользователя |
 | DELETE | `/api/diary/workouts/{id}` | — | Удалить тренировку |
+| POST | `/api/diary/training-courses` | `List<TrainingCourseRequest>` | Upsert тренировочных дистанций (без server-wins/409), ответ — в том же порядке |
+| GET | `/api/diary/training-courses` | — | Тренировочные дистанции пользователя, **включая удалённые** (`isDeleted: true`) — для синка |
+| GET | `/api/diary/training-courses/{id}` | — | Одна своя дистанция (и удалённая — для разбора старой тренировки); чужая — 404 |
+| DELETE | `/api/diary/training-courses/{id}` | — | Мягкое удаление (`isDeleted`), тренировки по дистанции и их разборы остаются |
 
 `WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType`, `status`, `scheduledDate`, `startedAt`,
 `durationSeconds`, `distanceMeters`, `elevationGainMeters`, `notes`, `trackEncoded`, `runDetails`/`bikeDetails`/`skiDetails`,
@@ -187,6 +191,30 @@
   (`domain/diary/HeartRateCodec.kt`, копии в Android и web);
 - `avgHeartRate: Int?`, `maxHeartRate: Int?` — средний и максимальный пульс. Если передана строка пульса,
   сервер пересчитывает их по ней; без строки сохраняет присланные значения в диапазоне 25–240.
+
+Тренировка азимута (`docs/specs/azimuth-training.md` в competra-android):
+
+- `trainingKind: "REGULAR" | "AZIMUTH"` — у обычной тренировки поля ниже не сохраняются. Запрос **без**
+  `trainingKind` (веб-редактор, версии приложения до тренировки азимута) поля азимута и итоги перегонов не
+  меняет — правка заметки не сотрёт разбор; новая тренировка без поля — `REGULAR`;
+- `trainingCourseId: Long?` — серверный id тренировочной дистанции **того же** пользователя (чужая или
+  несуществующая — сохраняется `null`; при удалении строки дистанции — `ON DELETE SET NULL`);
+- `azimuthMode: "BLIND" | "CORRIDOR" | "COACH"`, `corridorHalfWidthMeters: Int?` (10–50, вне диапазона — обрезается),
+  `medianGpsAccuracyMeters: Double?` — медиана точности GPS за тренировку;
+- `azimuthLegs: List<AzimuthLegResult>` — итоги перегонов, посчитанные телефоном во время бега; в запросе
+  заменяют сохранённые целиком (`null` / нет поля — не трогать). Поля: `legIndex` (перегон от точки `legIndex` к `legIndex + 1`), `fromLabel`,
+  `toLabel`, `lengthMeters`, `durationSeconds`, `maxDeviationMeters` / `meanDeviationMeters` (со знаком:
+  `+` справа от линии, `−` слева), `rmsDeviationMeters`, `finishMissMeters` (`null` — КП пропущен),
+  `angularErrorDeg`, `outOfCorridorSeconds`, `searchSeconds`, `isSkipped`, `hasPoorGps`,
+  `startOffsetSeconds` / `endOffsetSeconds` — начало и конец перегона в секундах от `startedAt`.
+
+`TrainingCourseRequest` / `TrainingCourseResponse`: `trainingCourseId`/`id`, `name`, `points`
+(`[{label, latitude, longitude}]`, по порядку: старт, КП…, финиш; минимум 2 точки, иначе 400; точки с
+неверными координатами отбрасываются, не больше 100), карта — как у дистанции: `mapUrl`, `mapTopLeftLat/Lng`,
+`mapTopRightLat/Lng`, `mapBottomRightLat/Lng`; `source` (`COMPETITION_DISTANCE` / `MANUAL` / `WEB_IMPORT` /
+`IOF_IMPORT`), `sourceDistanceId`. В ответе — ещё `clubId` (задел под дистанции тренера для клуба, этап 2;
+пока всегда `null`), `isDeleted`, `updatedAt`. Файл карты заменённой карты дистанции соревнования не удаляется,
+пока на него ссылается тренировочная дистанция.
 
 ## Устройства и пуши — `data/routing/DeviceRouting.kt` 🔒
 

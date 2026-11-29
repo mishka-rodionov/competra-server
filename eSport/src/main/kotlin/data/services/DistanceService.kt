@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.competra.data.database.entity.Distances
 import com.competra.data.database.entity.ParticipantGroups
+import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.domain.orienteering.RequestedValue
 import com.competra.domain.orienteering.requestedDistanceByChoiceMode
 import com.competra.domain.orienteering.requestedDistanceDirection
@@ -51,9 +52,10 @@ class DistanceService(private val uploadService: UploadService) {
                         ResultRanking.recalculateGroup(group[ParticipantGroups.competitionId], group[ParticipantGroups.id])
                     }
             }
-            // Один файл карты может висеть на нескольких дистанциях — удаляем только тот,
-            // на который после сохранения не ссылается уже никто.
-            replacedMapUrls.retainAll { url -> Distances.selectAll().where { Distances.mapUrl eq url }.empty() }
+            // Один файл карты может висеть на нескольких дистанциях и на тренировочных дистанциях
+            // спортсменов («Тренироваться на этой дистанции» копирует ссылку на карту) — удаляем
+            // только тот, на который после сохранения не ссылается уже никто.
+            replacedMapUrls.retainAll { url -> !isMapReferenced(url) }
             saved
         }
         // После коммита: старая ссылка карты публичная, и пока файл лежит в бакете, она продолжает
@@ -67,6 +69,11 @@ class DistanceService(private val uploadService: UploadService) {
         }
         return responses
     }
+
+    /** Ссылается ли на файл карты хоть одна дистанция или тренировочная дистанция (в т. ч. удалённая). */
+    private fun isMapReferenced(url: String): Boolean =
+        !Distances.selectAll().where { Distances.mapUrl eq url }.empty() ||
+            !TrainingCourses.selectAll().where { TrainingCourses.mapUrl eq url }.empty()
 
     private fun upsertAllInTransaction(
         requests: List<DistanceRequest>,
