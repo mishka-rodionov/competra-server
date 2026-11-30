@@ -14,7 +14,15 @@ import com.competra.data.requests.diary.PlanTemplateRequest
 import com.competra.data.requests.diary.SeasonRequest
 import com.competra.data.requests.diary.TrainingBlockRequest
 import com.competra.data.services.TrainingCourseService
+import com.competra.data.response.diary.WorkoutImportResponse
+import com.competra.data.response.diary.toDraftResponse
+import com.competra.domain.diary.fileimport.ImportDefaults
+import com.competra.domain.diary.fileimport.WorkoutFileImporter
+import com.competra.domain.diary.fileimport.WorkoutImportResult
 import io.ktor.http.*
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
+import io.ktor.utils.io.toByteArray
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.auth.jwt.*
@@ -81,12 +89,64 @@ fun Route.diaryRoutes(
         call.respond(CommonModel<Any>().also { it.status = 1 })
     }
 
+    importRoutes()
     trainingCourseRoutes(trainingCourseService)
     plannedSessionRoutes(plannedSessionService)
     raceResultRoutes(raceResultService)
     seasonRoutes(seasonService)
     planTemplateRoutes(planTemplateService)
 }
+
+/**
+ * Импорт тренировки из файла FIT / GPX / TCX для веба (этап 4а, спека `training-plan-stages-3-4.md`, раздел 6.4):
+ * multipart с полем `file` до 20 МБ → черновики тренировок, **ничего не сохраняется**. Разбор — тот же, что на
+ * телефоне (`domain/diary/fileimport/`). Ошибка разбора — 422 с кодом в `errors[0].message`: UNSUPPORTED_FORMAT /
+ * CORRUPTED / NO_TIME / NO_ACTIVITY; больше 20 МБ — 413 FILE_TOO_LARGE; без файла — 400.
+ */
+internal fun Route.importRoutes() {
+    post("/diary/import") {
+        call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@post call.respond(
+                HttpStatusCode.Unauthorized,
+                CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(401, "Unauthorized")) }
+            )
+        val tooLarge = CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(413, "FILE_TOO_LARGE")) }
+        val declared = call.request.contentLength()
+        if (declared != null && declared > ImportDefaults.MAX_FILE_BYTES + MULTIPART_OVERHEAD_BYTES) {
+            return@post call.respond(HttpStatusCode.PayloadTooLarge, tooLarge)
+        }
+        var bytes: ByteArray? = null
+        val read = runCatching {
+            call.receiveMultipart(formFieldLimit = ImportDefaults.MAX_FILE_BYTES + 1).forEachPart { part ->
+                if (part is PartData.FileItem && bytes == null) bytes = part.provider().toByteArray()
+                part.release()
+            }
+        }
+        val file = bytes
+        if (read.isFailure || (file != null && file.size > ImportDefaults.MAX_FILE_BYTES)) {
+            return@post call.respond(HttpStatusCode.PayloadTooLarge, tooLarge)
+        }
+        if (file == null) {
+            return@post call.respond(
+                HttpStatusCode.BadRequest,
+                CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(400, "file is required")) }
+            )
+        }
+        when (val result = WorkoutFileImporter.parse(file)) {
+            is WorkoutImportResult.Success -> call.respond(CommonModel<Any>().also { model ->
+                model.status = 1
+                model.result = WorkoutImportResponse(format = result.format.name, workouts = result.workouts.map { it.toDraftResponse() })
+            })
+            is WorkoutImportResult.Failure -> call.respond(
+                HttpStatusCode.UnprocessableEntity,
+                CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(422, result.reason.name)) }
+            )
+        }
+    }
+}
+
+/** Запас на заголовки multipart сверх 20 МБ файла. */
+private const val MULTIPART_OVERHEAD_BYTES = 64L * 1024
 
 /** Шаблоны недели (этап 3д). Только свои, без 409, удаление мягкое, GET — с удалёнными. */
 private fun Route.planTemplateRoutes(service: PlanTemplateService) {

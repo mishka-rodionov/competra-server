@@ -33,6 +33,7 @@ import com.competra.data.database.entity.rating.RatingGroupMappings
 import com.competra.data.database.entity.rating.RatingGroups
 import com.competra.data.database.entity.rating.RatingSeries
 import com.competra.data.database.entity.diary.AzimuthLegResults
+import com.competra.data.database.entity.diary.WorkoutLaps
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
@@ -134,6 +135,7 @@ fun Application.configureDatabases() {
             PlanTemplates,
             Workouts,
             AzimuthLegResults,
+            WorkoutLaps,
             RunDetails,
             BikeDetails,
             SkiDetails,

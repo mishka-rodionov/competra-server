@@ -1,6 +1,7 @@
 package com.competra.data.response.diary
 
 import com.competra.data.requests.diary.AzimuthLegResultDto
+import com.competra.data.requests.diary.WorkoutLapDto
 import com.google.gson.annotations.SerializedName
 
 data class WorkoutResponse(
@@ -32,6 +33,8 @@ data class WorkoutResponse(
     @SerializedName("externalId") val externalId: String? = null,
     /** Соревнование тренировки-старта — ссылка «Результаты соревнования». */
     @SerializedName("sourceCompetitionId") val sourceCompetitionId: String? = null,
+    /** Круги тренировки по порядку (`workout_laps`). */
+    @SerializedName("laps") val laps: List<WorkoutLapDto> = emptyList(),
     /** Надгробие удалённой тренировки — только в `GET /diary/workouts?includeDeleted=true` и в ответе upsert. */
     @SerializedName("isDeleted") val isDeleted: Boolean = false,
     @SerializedName("runDetails") val runDetails: RunDetailsResponse? = null,

@@ -1,0 +1,435 @@
+{
+ "cases": [
+  {
+   "name": "Garmin: бег с паузой, полями разработчика и тремя кругами",
+   "file": "garmin-forerunner-run.fit",
+   "expected": {
+    "format": "FIT",
+    "workouts": [
+     {
+      "format": "FIT",
+      "sourceApp": "garmin",
+      "sportType": "RUNNING",
+      "sportName": "running",
+      "startedAt": 1781416800000,
+      "durationSeconds": 1200,
+      "elapsedSeconds": 1260,
+      "distanceMeters": 3597,
+      "elevationGainMeters": 25,
+      "trackPointsCount": 1200,
+      "trackFirst": "6001000:3002000:0",
+      "trackLast": "6001151:3003372:1259",
+      "heartRateSamplesCount": 1200,
+      "heartRateFirst": "0:120",
+      "avgHeartRate": 135,
+      "maxHeartRate": 149,
+      "avgCadence": 87,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": [
+       {
+        "lapIndex": 0,
+        "startOffsetSeconds": 0,
+        "endOffsetSeconds": 400,
+        "distanceMeters": 1200,
+        "avgHeartRate": 131,
+        "avgPaceSecPerKm": 333,
+        "isManual": false
+       },
+       {
+        "lapIndex": 1,
+        "startOffsetSeconds": 400,
+        "endOffsetSeconds": 900,
+        "distanceMeters": 1320,
+        "avgHeartRate": 137,
+        "avgPaceSecPerKm": 333,
+        "isManual": true
+       },
+       {
+        "lapIndex": 2,
+        "startOffsetSeconds": 900,
+        "endOffsetSeconds": 1260,
+        "distanceMeters": 1077,
+        "avgHeartRate": 135,
+        "avgPaceSecPerKm": 334,
+        "isManual": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "Garmin: файл обрезан до записи сессии",
+   "file": "garmin-forerunner-run.fit",
+   "truncateTo": 23840,
+   "expected": {
+    "format": "FIT",
+    "workouts": [
+     {
+      "format": "FIT",
+      "sourceApp": "garmin",
+      "sportType": "RUNNING",
+      "sportName": "running",
+      "startedAt": 1781416800000,
+      "durationSeconds": 939,
+      "elapsedSeconds": 1000,
+      "distanceMeters": 2820,
+      "elevationGainMeters": 28,
+      "trackPointsCount": 941,
+      "trackFirst": "6001000:3002000:0",
+      "trackLast": "6001249:3002201:1000",
+      "heartRateSamplesCount": 941,
+      "heartRateFirst": "0:120",
+      "avgHeartRate": 134,
+      "maxHeartRate": 149,
+      "avgCadence": 87,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": [
+       {
+        "lapIndex": 0,
+        "startOffsetSeconds": 0,
+        "endOffsetSeconds": 400,
+        "distanceMeters": 1200,
+        "avgHeartRate": 131,
+        "avgPaceSecPerKm": 333,
+        "isManual": false
+       },
+       {
+        "lapIndex": 1,
+        "startOffsetSeconds": 400,
+        "endOffsetSeconds": 900,
+        "distanceMeters": 1320,
+        "avgHeartRate": 137,
+        "avgPaceSecPerKm": 333,
+        "isManual": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "Polar: велосипед, big-endian, заголовок 12 байт",
+   "file": "polar-vantage-ride.fit",
+   "expected": {
+    "format": "FIT",
+    "workouts": [
+     {
+      "format": "FIT",
+      "sourceApp": "polar",
+      "sportType": "CYCLING",
+      "sportName": "cycling",
+      "startedAt": 1781416800000,
+      "durationSeconds": 1800,
+      "elapsedSeconds": 1800,
+      "distanceMeters": 14392,
+      "elevationGainMeters": 24,
+      "trackPointsCount": 1800,
+      "trackFirst": "5991000:3011000:0",
+      "trackLast": "5990772:3016337:1799",
+      "heartRateSamplesCount": 1800,
+      "heartRateFirst": "0:130",
+      "avgHeartRate": 135,
+      "maxHeartRate": 139,
+      "avgCadence": 89,
+      "avgPowerWatts": 190,
+      "isThinned": false,
+      "laps": [
+       {
+        "lapIndex": 0,
+        "startOffsetSeconds": 0,
+        "endOffsetSeconds": 900,
+        "distanceMeters": 7200,
+        "avgHeartRate": 141,
+        "avgPaceSecPerKm": 125,
+        "isManual": false
+       },
+       {
+        "lapIndex": 1,
+        "startOffsetSeconds": 900,
+        "endOffsetSeconds": 1800,
+        "distanceMeters": 7192,
+        "avgHeartRate": 142,
+        "avgPaceSecPerKm": 125,
+        "isManual": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "Suunto: ориентирование по профилю спорта, точки без GPS",
+   "file": "suunto-orienteering.fit",
+   "expected": {
+    "format": "FIT",
+    "workouts": [
+     {
+      "format": "FIT",
+      "sourceApp": "suunto",
+      "sportType": "ORIENTEERING",
+      "sportName": "running",
+      "startedAt": 1781416800000,
+      "durationSeconds": 2700,
+      "elapsedSeconds": 2700,
+      "distanceMeters": 6748,
+      "elevationGainMeters": 41,
+      "trackPointsCount": 2695,
+      "trackFirst": "6135000:2995000:0",
+      "trackLast": "6134871:2996055:2699",
+      "heartRateSamplesCount": 2640,
+      "heartRateFirst": "60:140",
+      "avgHeartRate": 145,
+      "maxHeartRate": 149,
+      "avgCadence": 84,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": [
+       {
+        "lapIndex": 0,
+        "startOffsetSeconds": 0,
+        "endOffsetSeconds": 540,
+        "distanceMeters": 1350,
+        "avgHeartRate": 145,
+        "avgPaceSecPerKm": 400,
+        "isManual": true
+       },
+       {
+        "lapIndex": 1,
+        "startOffsetSeconds": 540,
+        "endOffsetSeconds": 1080,
+        "distanceMeters": 1350,
+        "avgHeartRate": 145,
+        "avgPaceSecPerKm": 400,
+        "isManual": true
+       },
+       {
+        "lapIndex": 2,
+        "startOffsetSeconds": 1080,
+        "endOffsetSeconds": 1620,
+        "distanceMeters": 1350,
+        "avgHeartRate": 145,
+        "avgPaceSecPerKm": 400,
+        "isManual": true
+       },
+       {
+        "lapIndex": 3,
+        "startOffsetSeconds": 1620,
+        "endOffsetSeconds": 2160,
+        "distanceMeters": 1350,
+        "avgHeartRate": 145,
+        "avgPaceSecPerKm": 400,
+        "isManual": true
+       },
+       {
+        "lapIndex": 4,
+        "startOffsetSeconds": 2160,
+        "endOffsetSeconds": 2700,
+        "distanceMeters": 1348,
+        "avgHeartRate": 145,
+        "avgPaceSecPerKm": 401,
+        "isManual": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "Coros: триатлон — три тренировки, переходы пропущены",
+   "file": "coros-triathlon.fit",
+   "expected": {
+    "format": "FIT",
+    "workouts": [
+     {
+      "format": "FIT",
+      "sourceApp": "coros",
+      "sportType": null,
+      "sportName": "swimming",
+      "startedAt": 1781416800000,
+      "durationSeconds": 900,
+      "elapsedSeconds": 900,
+      "distanceMeters": 1080,
+      "elevationGainMeters": null,
+      "trackPointsCount": 900,
+      "trackFirst": "5510000:3720000:0",
+      "trackLast": "5510525:3721154:899",
+      "heartRateSamplesCount": 900,
+      "heartRateFirst": "0:125",
+      "avgHeartRate": 127,
+      "maxHeartRate": 128,
+      "avgCadence": null,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": []
+     },
+     {
+      "format": "FIT",
+      "sourceApp": "coros",
+      "sportType": "CYCLING",
+      "sportName": "cycling",
+      "startedAt": 1781417760000,
+      "durationSeconds": 1800,
+      "elapsedSeconds": 1800,
+      "distanceMeters": 16200,
+      "elevationGainMeters": null,
+      "trackPointsCount": 1800,
+      "trackFirst": "5510066:3720007:0",
+      "trackLast": "5510495:3721313:1799",
+      "heartRateSamplesCount": 1800,
+      "heartRateFirst": "0:137",
+      "avgHeartRate": 139,
+      "maxHeartRate": 140,
+      "avgCadence": 87,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": []
+     },
+     {
+      "format": "FIT",
+      "sourceApp": "coros",
+      "sportType": "RUNNING",
+      "sportName": "running",
+      "startedAt": 1781419620000,
+      "durationSeconds": 1200,
+      "elapsedSeconds": 1200,
+      "distanceMeters": 3840,
+      "elevationGainMeters": null,
+      "trackPointsCount": 1200,
+      "trackFirst": "5510132:3720029:0",
+      "trackLast": "5510189:3720060:1199",
+      "heartRateSamplesCount": 1200,
+      "heartRateFirst": "0:149",
+      "avgHeartRate": 151,
+      "maxHeartRate": 152,
+      "avgCadence": 87,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "Garmin: силовая без трека",
+   "file": "garmin-strength.fit",
+   "expected": {
+    "format": "FIT",
+    "workouts": [
+     {
+      "format": "FIT",
+      "sourceApp": "garmin",
+      "sportType": "STRENGTH",
+      "sportName": "strength_training",
+      "startedAt": 1781416800000,
+      "durationSeconds": 1400,
+      "elapsedSeconds": 1500,
+      "distanceMeters": null,
+      "elevationGainMeters": null,
+      "trackPointsCount": 0,
+      "trackFirst": null,
+      "trackLast": null,
+      "heartRateSamplesCount": 1500,
+      "heartRateFirst": "0:95",
+      "avgHeartRate": 114,
+      "maxHeartRate": 134,
+      "avgCadence": null,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "Strava GPX: пульс, каденс, пауза разрывом",
+   "file": "strava-run.gpx",
+   "expected": {
+    "format": "GPX",
+    "workouts": [
+     {
+      "format": "GPX",
+      "sourceApp": "strava",
+      "sportType": "RUNNING",
+      "sportName": "running",
+      "startedAt": 1781416800000,
+      "durationSeconds": 1708,
+      "elapsedSeconds": 1799,
+      "distanceMeters": 5292,
+      "elevationGainMeters": 87,
+      "trackPointsCount": 1710,
+      "trackFirst": "5633000:4399000:0",
+      "trackLast": "5632586:4400125:1799",
+      "heartRateSamplesCount": 1700,
+      "heartRateFirst": "10:131",
+      "avgHeartRate": 135,
+      "maxHeartRate": 142,
+      "avgCadence": 86,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "Polar Flow TCX: два круга",
+   "file": "polar-flow-run.tcx",
+   "expected": {
+    "format": "TCX",
+    "workouts": [
+     {
+      "format": "TCX",
+      "sourceApp": "polar",
+      "sportType": "RUNNING",
+      "sportName": "running",
+      "startedAt": 1781416800000,
+      "durationSeconds": 1200,
+      "elapsedSeconds": 1200,
+      "distanceMeters": 3650,
+      "elevationGainMeters": 21,
+      "trackPointsCount": 600,
+      "trackFirst": "6005000:3040000:0",
+      "trackLast": "6004738:3040977:1198",
+      "heartRateSamplesCount": 600,
+      "heartRateFirst": "0:136",
+      "avgHeartRate": 140,
+      "maxHeartRate": 145,
+      "avgCadence": 87,
+      "avgPowerWatts": null,
+      "isThinned": false,
+      "laps": [
+       {
+        "lapIndex": 0,
+        "startOffsetSeconds": 0,
+        "endOffsetSeconds": 598,
+        "distanceMeters": 1800,
+        "avgHeartRate": 145,
+        "avgPaceSecPerKm": 333,
+        "isManual": true
+       },
+       {
+        "lapIndex": 1,
+        "startOffsetSeconds": 600,
+        "endOffsetSeconds": 1198,
+        "distanceMeters": 1850,
+        "avgHeartRate": 140,
+        "avgPaceSecPerKm": 324,
+        "isManual": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "GPX-маршрут без времени",
+   "file": "garmin-route.gpx",
+   "expected": {
+    "failure": "NO_TIME"
+   }
+  }
+ ]
+}

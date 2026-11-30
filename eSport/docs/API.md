@@ -195,6 +195,7 @@
 | GET | `/api/diary/plan-templates` | — | Шаблоны пользователя, **включая удалённые** |
 | DELETE | `/api/diary/plan-templates/{id}` | — | Мягкое удаление |
 | GET | `/api/diary/race-results` | `from`, `to` (`YYYY-MM-DD`, опц.) | Результаты пользователя на соревнованиях Competra с опубликованными результатами (`RaceResultResponse`: `competitionId`, `competitionTitle`, `date`, `participantId`, `groupName`, `status`, `rank`, `rankedCount`, `timeSeconds`, `gapSeconds`, `totalScore`, `resultLine`, `resultUrl`). Только свои. Неверный формат — 400 |
+| POST | `/api/diary/import` | multipart, поле `file` (до 20 МБ) | Разбор файла тренировки FIT / GPX / TCX → `WorkoutImportResponse` (черновики), **ничего не сохраняет** — веб показывает экран проверки и сохраняет обычным `POST /diary/workouts`. Ошибка разбора — 422, код в `errors[0].message`: `UNSUPPORTED_FORMAT` / `CORRUPTED` / `NO_TIME` (маршрут без времени) / `NO_ACTIVITY`; больше 20 МБ — 413 `FILE_TOO_LARGE`; без файла — 400 |
 
 `WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType` (`RUNNING` / `CYCLING` / `SKIING` /
 `ORIENTEERING` / `STRENGTH` — «Сила / ОФП», без трека и дистанции; сервер значение не проверяет, клиенты
@@ -251,6 +252,37 @@
   получает. Повторная синхронизация меняет только время, дистанцию и строку результата (у дополненной тренировки —
   только строку), RPE, тип и привязку не трогает. Онлайн-трек участника (склеенные сессии) подтягивается в фоне у
   процесса трекинга по `TRACKING_INTERNAL_URL`, если своего трека нет.
+
+Импорт файлов и круги (`docs/specs/training-plan-stages-3-4.md` в competra-android, этап 4а):
+
+- `laps: List<WorkoutLap>?` — круги тренировки (таблица `workout_laps`); в запросе заменяют сохранённые целиком
+  (`null` / нет поля — не трогать: веб-редактор и старые версии приложения), в ответе — всегда, по порядку. Поля:
+  `lapIndex` (с 0, уникален), `stepIndex` (шаг структуры плановой, этап 4б; `null`), `startOffsetSeconds` /
+  `endOffsetSeconds` — секунды от `startedAt` (у тренировки-старта начало бывает < 0: часы включили до старта по
+  чипу), `distanceMeters`, `avgHeartRate`, `avgPaceSecPerKm` (по времени в движении круга), `targetShare` (0–100, этап
+  4б), `isManual` (круг кнопкой). Отрицательный `lapIndex`, конец раньше начала и повтор номера отбрасываются, не
+  больше 2000 кругов. У удалённой тренировки круги стираются вместе с треком и пульсом;
+- импортированная тренировка — `source = FILE` (у тренировки-старта при замене трека из файла остаётся `COMPETITION`).
+
+`WorkoutImportResponse` (`POST /api/diary/import`): `format` (`FIT` / `GPX` / `TCX`) и `workouts` — черновики по сессиям
+файла (мультиспорт FIT — по тренировке на сессию, переходы T1/T2 пропускаются), по времени начала. Черновик
+`WorkoutDraftResponse` — поля как у тренировки, плюс сведения о разборе (`null`-поля в JSON не пишутся):
+
+- `format`, `sourceApp` (`garmin` / `polar` / `suunto` / `coros` / `wahoo` / `strava` / `other`; нет — не указан в файле);
+- `sportType` (`RUNNING` / `CYCLING` / `SKIING` / `ORIENTEERING` / `STRENGTH`; нет — сопоставить не удалось, выбирает
+  пользователь) и `sportName` — вид спорта, как в файле (`running`, `swimming`). Сопоставление: running / trail_running →
+  бег, cycling → велосипед, cross_country_skiing → лыжи, orienteering (и профиль спорта FIT «Orienteering») →
+  ориентирование, training / strength_training → «Сила / ОФП»;
+- `startedAt`, `durationSeconds` (без пауз: таймер часов; в GPX разрыв точек > 30 с — пауза), `elapsedSeconds`,
+  `distanceMeters`, `elevationGainMeters` (из файла или по высотам с порогом шума 3 м);
+- `trackEncoded` + `trackPointsCount`, `heartRateEncoded` + `avgHeartRate` / `maxHeartRate` — те же кодеки, что у
+  тренировки; `avgCadence` — как в файле, циклов в минуту (у бега — шаги одной ноги, в `runDetails.cadenceSpm` × 2),
+  `avgPowerWatts`;
+- `laps` (меньше двух кругов — пусто), `isThinned` — файл больше 20 МБ или больше 200 000 точек прорежен до одной точки в секунду.
+
+Разбор — `domain/diary/fileimport/`, порт телефонного парсера (`domain/diary/fileimport/` в competra-android): общие
+эталонные файлы и ожидания — `src/test/resources/import/` в обоих репо (генератор `generate.py` там же), меняешь один
+парсер — поменяй второй.
 
 `PlannedSessionRequest` / `PlannedSessionResponse`: `plannedSessionId`/`id`, `plannedDate` — день строкой
 `YYYY-MM-DD` (не Unix ms: план — это день, а не момент), `sportType` (обязателен), `workoutType` (неизвестное — `OTHER`),

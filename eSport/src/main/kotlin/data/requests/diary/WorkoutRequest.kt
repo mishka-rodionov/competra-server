@@ -45,6 +45,8 @@ data class WorkoutRequest(
      * `sourceCompetitionId` ставит только сервер (тренировки-старты, этап 3в).
      */
     @SerializedName("source") val source: String? = null,
+    /** Круги тренировки — заменяют сохранённые целиком; `null` (поля нет) — круги не трогаются. */
+    @SerializedName("laps") val laps: List<WorkoutLapDto>? = null,
     @SerializedName("runDetails") val runDetails: RunDetailsRequest? = null,
     @SerializedName("bikeDetails") val bikeDetails: BikeDetailsRequest? = null,
     @SerializedName("skiDetails") val skiDetails: SkiDetailsRequest? = null

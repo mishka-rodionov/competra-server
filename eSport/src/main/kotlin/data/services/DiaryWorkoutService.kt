@@ -7,6 +7,8 @@ import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
 import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
+import com.competra.data.database.entity.diary.WorkoutLaps
+import com.competra.data.requests.diary.WorkoutLapDto
 import com.competra.data.requests.diary.AzimuthLegResultDto
 import com.competra.data.requests.diary.WorkoutRequest
 import com.competra.data.response.diary.BikeDetailsResponse
@@ -133,6 +135,8 @@ class DiaryWorkoutService {
         } else if (azimuth?.kind == TrainingKind.REGULAR) {
             upsertAzimuthLegs(workoutId, emptyList())
         }
+        // Круги: список заменяет сохранённые целиком, поля нет (веб-редактор, старые версии) — не трогаем.
+        req.laps?.let { upsertLaps(workoutId, it) }
 
         return Workouts.selectAll().where { Workouts.id eq workoutId }.single().toResponse()
     }
@@ -236,6 +240,29 @@ class DiaryWorkoutService {
         }
     }
 
+    /** Круги заменяются целиком; номер круга уникален, отрицательный — отбрасывается, доля в цели — 0–100. */
+    private fun upsertLaps(workoutId: Long, laps: List<WorkoutLapDto>) {
+        @Suppress("DEPRECATION")
+        WorkoutLaps.deleteWhere { WorkoutLaps.workoutId eq workoutId }
+        val unique = laps.filter { it.lapIndex >= 0 && it.endOffsetSeconds >= it.startOffsetSeconds }
+            .distinctBy { it.lapIndex }
+            .sortedBy { it.lapIndex }
+            .take(MAX_LAPS)
+        if (unique.isEmpty()) return
+        WorkoutLaps.batchInsert(unique) { lap ->
+            this[WorkoutLaps.workoutId] = workoutId
+            this[WorkoutLaps.lapIndex] = lap.lapIndex
+            this[WorkoutLaps.stepIndex] = lap.stepIndex?.takeIf { it >= 0 }
+            this[WorkoutLaps.startOffsetSeconds] = lap.startOffsetSeconds
+            this[WorkoutLaps.endOffsetSeconds] = lap.endOffsetSeconds
+            this[WorkoutLaps.distanceMeters] = lap.distanceMeters?.takeIf { it >= 0 }
+            this[WorkoutLaps.avgHeartRate] = lap.avgHeartRate?.takeIf { it in HeartRateCodec.MIN_VALID_BPM..HeartRateCodec.MAX_VALID_BPM }
+            this[WorkoutLaps.avgPaceSecPerKm] = lap.avgPaceSecPerKm?.takeIf { it > 0 }
+            this[WorkoutLaps.targetShare] = lap.targetShare?.coerceIn(0, 100)
+            this[WorkoutLaps.isManual] = lap.isManual
+        }
+    }
+
     private fun upsertDetails(workoutId: Long, req: WorkoutRequest) {
         @Suppress("DEPRECATION")
         RunDetails.deleteWhere { RunDetails.workoutId eq workoutId }
@@ -290,6 +317,10 @@ class DiaryWorkoutService {
             it[hrTrack] = null
             it[notes] = null
             it[updatedAt] = System.currentTimeMillis()
+        }.also { updated ->
+            // Круги — измерения, как трек и пульс: у надгробия их нет.
+            @Suppress("DEPRECATION")
+            if (updated > 0) WorkoutLaps.deleteWhere { WorkoutLaps.workoutId eq id }
         } > 0
     }
 
@@ -302,6 +333,10 @@ class DiaryWorkoutService {
             .where { AzimuthLegResults.workoutId eq workoutId }
             .orderBy(AzimuthLegResults.legIndex)
             .map { it.toLegDto() }
+        val laps = WorkoutLaps.selectAll()
+            .where { WorkoutLaps.workoutId eq workoutId }
+            .orderBy(WorkoutLaps.lapIndex)
+            .map { it.toLapDto() }
 
         return WorkoutResponse(
             id = workoutId,
@@ -329,6 +364,7 @@ class DiaryWorkoutService {
             source = this[Workouts.workoutSource],
             externalId = this[Workouts.externalId],
             sourceCompetitionId = this[Workouts.sourceCompetitionId],
+            laps = laps,
             isDeleted = this[Workouts.isDeleted],
             runDetails = run?.let { RunDetailsResponse(cadenceSpm = it[RunDetails.cadenceSpm]) },
             bikeDetails = bike?.let {
@@ -338,6 +374,18 @@ class DiaryWorkoutService {
             updatedAt = this[Workouts.updatedAt]
         )
     }
+
+    private fun ResultRow.toLapDto(): WorkoutLapDto = WorkoutLapDto(
+        lapIndex = this[WorkoutLaps.lapIndex],
+        stepIndex = this[WorkoutLaps.stepIndex],
+        startOffsetSeconds = this[WorkoutLaps.startOffsetSeconds],
+        endOffsetSeconds = this[WorkoutLaps.endOffsetSeconds],
+        distanceMeters = this[WorkoutLaps.distanceMeters],
+        avgHeartRate = this[WorkoutLaps.avgHeartRate],
+        avgPaceSecPerKm = this[WorkoutLaps.avgPaceSecPerKm],
+        targetShare = this[WorkoutLaps.targetShare],
+        isManual = this[WorkoutLaps.isManual]
+    )
 
     private fun ResultRow.toLegDto(): AzimuthLegResultDto = AzimuthLegResultDto(
         legIndex = this[AzimuthLegResults.legIndex],
@@ -364,5 +412,8 @@ class DiaryWorkoutService {
     private companion object {
         /** Длина колонки `workouts.notes`. */
         const val MAX_NOTES = 1000
+
+        /** Больше кругов не сохраняется (ультра с автокругом по 200 м — около тысячи). */
+        const val MAX_LAPS = 2000
     }
 }

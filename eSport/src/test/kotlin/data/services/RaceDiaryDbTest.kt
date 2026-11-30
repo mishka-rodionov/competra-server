@@ -9,6 +9,7 @@ import com.competra.data.database.entity.OrienteeringResults
 import com.competra.data.database.entity.ParticipantGroups
 import com.competra.data.database.entity.SplitTimes
 import com.competra.data.database.entity.diary.AzimuthLegResults
+import com.competra.data.database.entity.diary.WorkoutLaps
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.PlannedSessions
 import com.competra.data.database.entity.diary.RunDetails
@@ -66,7 +67,7 @@ class RaceDiaryDbTest {
             SchemaUtils.create(
                 UserService.Users, Competitions, OrienteeringCompetitions, Distances, ParticipantGroups,
                 OrienteeringParticipants, OrienteeringResults, SplitTimes, TrainingCourses, PlannedSessions, Workouts,
-                AzimuthLegResults, RunDetails, BikeDetails, SkiDetails
+                AzimuthLegResults, WorkoutLaps, RunDetails, BikeDetails, SkiDetails
             )
             insertCompetition(competitionId, raceStartMs, null)
             val distanceId = Distances.insert {

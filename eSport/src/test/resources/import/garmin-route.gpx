@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx creator="Garmin Connect" version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+ <rte>
+  <name>Маршрут</name>
+  <rtept lat="58.0000000" lon="33.0000000"><ele>50.0</ele></rtept>
+  <rtept lat="58.0004480" lon="33.0000529"><ele>51.0</ele></rtept>
+  <rtept lat="58.0008890" lon="33.0002108"><ele>52.0</ele></rtept>
+  <rtept lat="58.0013161" lon="33.0004712"><ele>53.0</ele></rtept>
+  <rtept lat="58.0017227" lon="33.0008301"><ele>54.0</ele></rtept>
+  <rtept lat="58.0021024" lon="33.0012818"><ele>55.0</ele></rtept>
+  <rtept lat="58.0024493" lon="33.0018193"><ele>56.0</ele></rtept>
+  <rtept lat="58.0027580" lon="33.0024343"><ele>57.0</ele></rtept>
+  <rtept lat="58.0030236" lon="33.0031171"><ele>58.0</ele></rtept>
+  <rtept lat="58.0032421" lon="33.0038570"><ele>59.0</ele></rtept>
+  <rtept lat="58.0034099" lon="33.0046426"><ele>60.0</ele></rtept>
+  <rtept lat="58.0035246" lon="33.0054616"><ele>61.0</ele></rtept>
+  <rtept lat="58.0035842" lon="33.0063011"><ele>62.0</ele></rtept>
+  <rtept lat="58.0035880" lon="33.0071481"><ele>63.0</ele></rtept>
+  <rtept lat="58.0035357" lon="33.0079894"><ele>64.0</ele></rtept>
+  <rtept lat="58.0034283" lon="33.0088118"><ele>65.0</ele></rtept>
+  <rtept lat="58.0032673" lon="33.0096025"><ele>66.0</ele></rtept>
+  <rtept lat="58.0030554" lon="33.0103492"><ele>67.0</ele></rtept>
+  <rtept lat="58.0027958" lon="33.0110402"><ele>68.0</ele></rtept>
+  <rtept lat="58.0024926" lon="33.0116648"><ele>69.0</ele></rtept>
+ </rte>
+ <trk><trkseg>
+  <trkpt lat="58.0000000" lon="33.0000000"><ele>50.0</ele></trkpt>
+  <trkpt lat="58.0004480" lon="33.0000529"><ele>51.0</ele></trkpt>
+  <trkpt lat="58.0008890" lon="33.0002108"><ele>52.0</ele></trkpt>
+  <trkpt lat="58.0013161" lon="33.0004712"><ele>53.0</ele></trkpt>
+  <trkpt lat="58.0017227" lon="33.0008301"><ele>54.0</ele></trkpt>
+  <trkpt lat="58.0021024" lon="33.0012818"><ele>55.0</ele></trkpt>
+  <trkpt lat="58.0024493" lon="33.0018193"><ele>56.0</ele></trkpt>
+  <trkpt lat="58.0027580" lon="33.0024343"><ele>57.0</ele></trkpt>
+  <trkpt lat="58.0030236" lon="33.0031171"><ele>58.0</ele></trkpt>
+  <trkpt lat="58.0032421" lon="33.0038570"><ele>59.0</ele></trkpt>
+  <trkpt lat="58.0034099" lon="33.0046426"><ele>60.0</ele></trkpt>
+  <trkpt lat="58.0035246" lon="33.0054616"><ele>61.0</ele></trkpt>
+  <trkpt lat="58.0035842" lon="33.0063011"><ele>62.0</ele></trkpt>
+  <trkpt lat="58.0035880" lon="33.0071481"><ele>63.0</ele></trkpt>
+  <trkpt lat="58.0035357" lon="33.0079894"><ele>64.0</ele></trkpt>
+  <trkpt lat="58.0034283" lon="33.0088118"><ele>65.0</ele></trkpt>
+  <trkpt lat="58.0032673" lon="33.0096025"><ele>66.0</ele></trkpt>
+  <trkpt lat="58.0030554" lon="33.0103492"><ele>67.0</ele></trkpt>
+  <trkpt lat="58.0027958" lon="33.0110402"><ele>68.0</ele></trkpt>
+  <trkpt lat="58.0024926" lon="33.0116648"><ele>69.0</ele></trkpt>
+ </trkseg></trk>
+</gpx>
