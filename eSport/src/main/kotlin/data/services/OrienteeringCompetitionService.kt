@@ -96,6 +96,7 @@ internal fun extractAgeFromTitle(title: String): Int? = Regex("\\d+").find(title
 class OrienteeringCompetitionService(
     private val fcmService: FcmService,
     private val notificationLogService: CompetitionNotificationLogService,
+    private val raceTrackAttacher: RaceTrackAttacher? = null,
 ) {
 
     private companion object {
@@ -247,7 +248,8 @@ class OrienteeringCompetitionService(
     }
 
     suspend fun upsert(req: OrienteeringCompetitionRequest, userId: String): OrienteeringCompetitionResponse {
-        val (response, resultsJustPublished) = upsertInTransaction(req, userId)
+        val (response, resultsJustPublished, raceWorkouts) = upsertInTransaction(req, userId)
+        raceTrackAttacher?.attachLater(raceWorkouts)
         if (resultsJustPublished) {
             notifyResultsPublished(req.competitionId, req.competition.title)
         }
@@ -300,8 +302,14 @@ class OrienteeringCompetitionService(
             .map { it[ParticipantGroups.title] }
     }
 
-    /** @return построенный [OrienteeringCompetitionResponse] и флаг «resultsStatus только что перешёл в опубликованный». */
-    private suspend fun upsertInTransaction(req: OrienteeringCompetitionRequest, userId: String): Pair<OrienteeringCompetitionResponse, Boolean> = dbQuery {
+    /**
+     * @return построенный [OrienteeringCompetitionResponse], флаг «resultsStatus только что перешёл в опубликованный»
+     *   и id тренировок-стартов дневника без трека (им [RaceTrackAttacher] подтянет онлайн-трек).
+     */
+    private suspend fun upsertInTransaction(
+        req: OrienteeringCompetitionRequest,
+        userId: String
+    ): Triple<OrienteeringCompetitionResponse, Boolean, List<Long>> = dbQuery {
         val now = System.currentTimeMillis()
         val competitionId = req.competitionId
 
@@ -535,9 +543,31 @@ class OrienteeringCompetitionService(
             ResultRanking.recalculateCompetition(competitionId)
         }
 
+        // Дневник (training-plan-stages-3-4.md, этап 3в): смена дат или названия переносит плановые RACE.
+        if (existingComp != null && (
+                existingComp[Competitions.startDate] != req.competition.startDate ||
+                    existingComp[Competitions.endDate] != req.competition.endDate ||
+                    existingComp[Competitions.timeZoneId] != req.competition.timeZoneId ||
+                    existingComp[Competitions.title] != req.competition.title
+                )
+        ) {
+            RacePlans.syncCompetition(competitionId, now)
+        }
+        // Первая публикация результатов включает тренировки-старты (задним числом их нет), каждая
+        // публикация синхронизирует их у всех участников с аккаунтом.
+        val oldResultsStatus = existingComp?.get(Competitions.resultsStatus)
+        if (shouldNotifyResultsPublished(oldResultsStatus ?: "NOT_PUBLISHED", req.competition.resultsStatus)) {
+            DiaryRaceWorkouts.enable(competitionId, now)
+        }
+        val raceWorkouts = if (isResultsPublication(oldResultsStatus, req.competition.resultsStatus)) {
+            DiaryRaceWorkouts.syncCompetition(competitionId, now)
+        } else {
+            emptyList()
+        }
+
         val comp = Competitions.selectAll().where { Competitions.id eq competitionId }.single()
         val orient = OrienteeringCompetitions.selectAll().where { OrienteeringCompetitions.id eq competitionId }.single()
-        buildOrienteeringResponse(comp, orient) to resultsJustPublished
+        Triple(buildOrienteeringResponse(comp, orient), resultsJustPublished, raceWorkouts)
     }
 
     /** Бросает [ForbiddenException], если userId не FOUNDER/ADMIN клуба [clubId]. */

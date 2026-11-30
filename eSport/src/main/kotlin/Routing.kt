@@ -24,6 +24,8 @@ import com.competra.data.services.CompetitionNotificationLogService
 import com.competra.data.services.CompetitionOrganizerService
 import com.competra.data.services.DeviceTokenService
 import com.competra.data.services.DiaryWorkoutService
+import com.competra.data.services.RaceResultService
+import com.competra.data.services.RaceTrackAttacher
 import com.competra.data.services.DistanceService
 import com.competra.data.services.FcmService
 import com.competra.data.services.OrienteeringCompetitionService
@@ -63,7 +65,9 @@ fun Application.configureRouting() {
     // best effort после коммита: недоступный RabbitMQ не мешает сохранять результаты.
     val resultEventPublisher = ResultEventPublisher(System.getenv("RABBITMQ_URI"), log)
     monitor.subscribe(ApplicationStopping) { resultEventPublisher.close() }
-    val resultService = OrienteeringResultService(resultEventPublisher)
+    // Тренировки-старты дневника: онлайн-трек участника из процесса трекинга (TRACKING_INTERNAL_URL).
+    val raceTrackAttacher = RaceTrackAttacher.fromEnv()
+    val resultService = OrienteeringResultService(resultEventPublisher, raceTrackAttacher)
     val uploadService = UploadService()
     val distanceService = DistanceService(uploadService)
     val teamStandingsService = TeamStandingsService()
@@ -71,7 +75,7 @@ fun Application.configureRouting() {
     val deviceTokenService = DeviceTokenService()
     val fcmService = FcmService(deviceTokenService)
     val notificationLogService = CompetitionNotificationLogService()
-    val competitionService = OrienteeringCompetitionService(fcmService, notificationLogService)
+    val competitionService = OrienteeringCompetitionService(fcmService, notificationLogService, raceTrackAttacher)
     val diaryWorkoutService = DiaryWorkoutService()
     val trainingCourseService = TrainingCourseService()
     val plannedSessionService = PlannedSessionService()
@@ -81,7 +85,7 @@ fun Application.configureRouting() {
     val teamService = TeamService()
     val teamMemberService = TeamMemberService()
     val ratingService = RatingService()
-    val participantLinkRequestService = ParticipantLinkRequestService(fcmService)
+    val participantLinkRequestService = ParticipantLinkRequestService(fcmService, raceTrackAttacher)
     val registrationTeamService = RegistrationTeamService()
     attributes.put(FcmServiceKey, fcmService)
     attributes.put(CompetitionNotificationLogServiceKey, notificationLogService)
@@ -141,7 +145,7 @@ fun Application.configureRouting() {
 
                 orienteeringRoutes(competitionService, groupService, participantService, resultService, distanceService, organizerService)
                 deviceRoutes(deviceTokenService, fcmService)
-                diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService)
+                diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService, RaceResultService())
                 clubsRoutes(clubService, clubMemberService, clubJoinRequestService)
                 teamsRoutes(teamService, teamMemberService)
                 ratingRoutes(ratingService, participantLinkRequestService)

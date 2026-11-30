@@ -173,6 +173,21 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE")
         // Старые PLANNED-тренировки → плановые; идемпотентно (переведённые мягко удаляются).
         PlannedWorkoutsMigration.migrate()
+        // Старты в плане и тренировки-старты (training-plan-stages-3-4.md, этап 3в).
+        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS race_priority VARCHAR(1)")
+        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS source_competition_id VARCHAR(200)")
+        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS source_day INTEGER")
+        exec(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_planned_sessions_source " +
+                "ON planned_sessions (user_id, source_competition_id, source_day)"
+        )
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS source VARCHAR(20)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS external_id VARCHAR(100)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS source_competition_id VARCHAR(36)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS external_note VARCHAR(300)")
+        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_auto_created BOOLEAN NOT NULL DEFAULT FALSE")
+        exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_workouts_external ON workouts (user_id, source, external_id)")
+        exec("ALTER TABLE competitions ADD COLUMN IF NOT EXISTS race_workouts_since BIGINT")
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.
@@ -465,6 +480,9 @@ fun Application.configureDatabases() {
             ${'$'}${'$'};
             """.trimIndent()
         )
+        // Плановые RACE для уже существующих регистраций на будущие соревнования (этап 3в дневника).
+        // Идемпотентно: существующие строки, в том числе удалённые спортсменом, не трогаются.
+        com.competra.data.services.RacePlans.migrateExisting()
     }
     routing {
         route("/api") {

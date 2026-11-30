@@ -44,9 +44,24 @@ object Workouts : Table("workouts") {
     val rpe = integer("rpe").nullable().check("chk_workouts_rpe") { (it greaterEq 1) and (it lessEq 10) }
     /** Мягкое удаление: надгробие отдаётся в `GET ?includeDeleted=true`, чтобы телефон убрал тренировку. */
     val isDeleted = bool("is_deleted").default(false)
+    /** APP / MANUAL / FILE / COMPETITION (`WorkoutSource`); `null` — тренировка до этапа 3в. */
+    val workoutSource = varchar("source", 20).nullable()
+    /** Внешний id: у тренировки-старта — id участника соревнования. Для дублей и обновлений из результатов. */
+    val externalId = varchar("external_id", 100).nullable()
+    /** Соревнование тренировки-старта. */
+    val sourceCompetitionId = varchar("source_competition_id", 36).nullable()
+    /** Строка результата, которую сервер записал в заметку последней, — её заменяет следующая синхронизация. */
+    val externalNote = varchar("external_note", 300).nullable()
+    /** Тренировку-старт создал сервер (а не дописал в тренировку телефона): только у таких он правит время и дистанцию. */
+    val isAutoCreated = bool("is_auto_created").default(false)
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)
+
+    init {
+        // Не больше одной тренировки на внешний id; у тренировок без externalId (NULL) конфликта нет.
+        uniqueIndex("uq_workouts_external", userId, workoutSource, externalId)
+    }
 }
 
 object RunDetails : Table("run_details") {

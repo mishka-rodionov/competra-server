@@ -24,26 +24,42 @@ import org.jetbrains.exposed.v1.jdbc.update
  * @param eventPublisher Публикация `result.saved` после сохранения (для онлайн-трекинга);
  *   `null` — события не публикуются. Публикация идёт после коммита и не может сорвать сохранение.
  */
-class OrienteeringResultService(private val eventPublisher: ResultEventPublisher? = null) {
+class OrienteeringResultService(
+    private val eventPublisher: ResultEventPublisher? = null,
+    private val raceTrackAttacher: RaceTrackAttacher? = null
+) {
 
-    suspend fun upsert(req: OrienteeringResultRequest, callerUserId: String): OrienteeringResultResponse = dbQuery {
-        upsertSingle(req, callerUserId)
-        ResultRanking.recalculateGroup(req.competitionId, req.groupId)
-        loadResponse(req.id)
-    }.also { publishSaved(listOf(req)) }
+    suspend fun upsert(req: OrienteeringResultRequest, callerUserId: String): OrienteeringResultResponse {
+        val (response, raceWorkouts) = dbQuery {
+            upsertSingle(req, callerUserId)
+            ResultRanking.recalculateGroup(req.competitionId, req.groupId)
+            // Тренировки-старты дневника: смена результата сдвигает места всей группы (этап 3в).
+            val raceWorkouts = DiaryRaceWorkouts.syncGroups(req.competitionId, listOf(req.groupId), System.currentTimeMillis())
+            loadResponse(req.id) to raceWorkouts
+        }
+        publishSaved(listOf(req))
+        raceTrackAttacher?.attachLater(raceWorkouts)
+        return response
+    }
 
     /**
      * Batch-upsert с одним пересчётом мест на каждую уникальную пару (competitionId, groupId).
      */
-    suspend fun upsertAll(requests: List<OrienteeringResultRequest>, callerUserId: String): List<OrienteeringResultResponse> = dbQuery {
-        if (requests.isEmpty()) return@dbQuery emptyList()
-        requests.forEach { upsertSingle(it, callerUserId) }
-        requests
-            .map { it.competitionId to it.groupId }
-            .distinct()
-            .forEach { (competitionId, groupId) -> ResultRanking.recalculateGroup(competitionId, groupId) }
-        requests.map { loadResponse(it.id) }
-    }.also { publishSaved(requests) }
+    suspend fun upsertAll(requests: List<OrienteeringResultRequest>, callerUserId: String): List<OrienteeringResultResponse> {
+        if (requests.isEmpty()) return emptyList()
+        val (responses, raceWorkouts) = dbQuery {
+            requests.forEach { upsertSingle(it, callerUserId) }
+            val groups = requests.map { it.competitionId to it.groupId }.distinct()
+            groups.forEach { (competitionId, groupId) -> ResultRanking.recalculateGroup(competitionId, groupId) }
+            val now = System.currentTimeMillis()
+            val raceWorkouts = groups.groupBy({ it.first }, { it.second })
+                .flatMap { (competitionId, groupIds) -> DiaryRaceWorkouts.syncGroups(competitionId, groupIds, now) }
+            requests.map { loadResponse(it.id) } to raceWorkouts
+        }
+        publishSaved(requests)
+        raceTrackAttacher?.attachLater(raceWorkouts)
+        return responses
+    }
 
     /** Сообщает трекингу о сохранённых результатах (после коммита транзакции, без ожидания). */
     private fun publishSaved(requests: List<OrienteeringResultRequest>) {
@@ -69,7 +85,10 @@ class OrienteeringResultService(private val eventPublisher: ResultEventPublisher
         @Suppress("DEPRECATION")
         SplitTimes.deleteWhere { resultId eq id }
         @Suppress("DEPRECATION")
-        OrienteeringResults.deleteWhere { OrienteeringResults.id eq id } > 0
+        val deleted = OrienteeringResults.deleteWhere { OrienteeringResults.id eq id } > 0
+        // Тренировка-старт остаётся, заметка — «Нет результата».
+        DiaryRaceWorkouts.syncGroups(existing[OrienteeringResults.competitionId], listOf(existing[OrienteeringResults.groupId]), System.currentTimeMillis())
+        deleted
     }
 
     private fun upsertSingle(req: OrienteeringResultRequest, callerUserId: String) {

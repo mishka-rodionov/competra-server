@@ -7,6 +7,7 @@ import com.competra.data.response.base.BaseError
 import com.competra.data.response.base.CommonModel
 import com.competra.data.services.DiaryWorkoutService
 import com.competra.data.services.PlannedSessionService
+import com.competra.data.services.RaceResultService
 import com.competra.data.services.TrainingCourseService
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -26,7 +27,8 @@ import com.competra.domain.diary.PlannedSessions as PlanRules
 fun Route.diaryRoutes(
     diaryWorkoutService: DiaryWorkoutService,
     trainingCourseService: TrainingCourseService,
-    plannedSessionService: PlannedSessionService
+    plannedSessionService: PlannedSessionService,
+    raceResultService: RaceResultService
 ) {
     post("/diary/workouts") {
         val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
@@ -74,6 +76,30 @@ fun Route.diaryRoutes(
 
     trainingCourseRoutes(trainingCourseService)
     plannedSessionRoutes(plannedSessionService)
+    raceResultRoutes(raceResultService)
+}
+
+/** Результаты пользователя по соревнованиям Competra (этап 3в): только свои, только опубликованные. */
+private fun Route.raceResultRoutes(service: RaceResultService) {
+    get("/diary/race-results") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@get call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val range = call.dateRangeOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, badRequest("from/to must be YYYY-MM-DD"))
+        call.respond(CommonModel<Any>().also { model ->
+            model.status = 1
+            model.result = service.getByUser(userId, range.first, range.second)
+        })
+    }
+}
+
+/** Необязательные `from` / `to` (`YYYY-MM-DD`); `null` — неверный формат. */
+internal fun ApplicationCall.dateRangeOrNull(): Pair<String?, String?>? {
+    val fromParam = request.queryParameters["from"]
+    val toParam = request.queryParameters["to"]
+    val from = fromParam?.let { PlanRules.plannedDateOf(it) }
+    val to = toParam?.let { PlanRules.plannedDateOf(it) }
+    if ((fromParam != null && from == null) || (toParam != null && to == null)) return null
+    return from to to
 }
 
 private fun unauthorized() = CommonModel<Any>().also { it.status = 0; it.errors = listOf(BaseError(401, "Unauthorized")) }

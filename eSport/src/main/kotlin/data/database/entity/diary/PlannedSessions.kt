@@ -38,6 +38,12 @@ object PlannedSessions : Table("planned_sessions") {
     val sortOrder = integer("sort_order").default(0)
     /** PLANNED-тренировка, из которой плановая сделана при старте сервера (без FK: тренировка — надгробие). */
     val sourceWorkoutId = long("source_workout_id").nullable()
+    /** Приоритет старта A / B / C у плановой типа RACE (этап 3в); `null` — не задан. */
+    val racePriority = varchar("race_priority", 1).nullable()
+    /** Соревнование Competra, из регистрации на которое сервер создал эту плановую `RACE`. */
+    val sourceCompetitionId = varchar("source_competition_id", 200).nullable()
+    /** День многодневного соревнования (0 — первый). */
+    val sourceDay = integer("source_day").nullable()
     val isDeleted = bool("is_deleted").default(false)
     val updatedAt = long("updated_at").default(0L)
 
@@ -45,5 +51,7 @@ object PlannedSessions : Table("planned_sessions") {
 
     init {
         index("idx_planned_sessions_user_date", false, userId, plannedDate)
+        // Одна плановая на день соревнования; у обычных плановых sourceCompetitionId = NULL и не конфликтует.
+        uniqueIndex("uq_planned_sessions_source", userId, sourceCompetitionId, sourceDay)
     }
 }

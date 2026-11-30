@@ -17,6 +17,8 @@ import com.competra.domain.diary.AzimuthTraining
 import com.competra.domain.diary.HeartRateCodec
 import com.competra.domain.diary.PlannedSessions as PlanRules
 import com.competra.domain.diary.TrainingKind
+import com.competra.domain.diary.RaceDiary
+import com.competra.domain.diary.WorkoutSource
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.and
@@ -57,6 +59,13 @@ class DiaryWorkoutService {
         val plannedSession = plannedSessionIdOf(userId, req.plannedSessionId)
         val type = PlanRules.workoutTypeOf(req.workoutType)?.name
         val rpeValue = PlanRules.rpeOf(req.rpe)
+        // Тренировка-старт: источник и строку результата ведёт сервер — правка с клиента их не снимает.
+        val isRace = existing?.get(Workouts.workoutSource) == WorkoutSource.COMPETITION.name
+        val sourceValue = if (isRace) WorkoutSource.COMPETITION.name
+            else RaceDiary.clientSourceOf(req.source)?.name ?: existing?.get(Workouts.workoutSource)
+        val notesValue = existing?.get(Workouts.externalNote)?.takeIf { isRace }
+            ?.let { line -> RaceDiary.notesWithResult(req.notes, line, line, MAX_NOTES) }
+            ?: req.notes
 
         val workoutId = if (existing != null) {
             Workouts.update({ (Workouts.id eq existing[Workouts.id]) and (Workouts.userId eq userId) }) {
@@ -67,7 +76,8 @@ class DiaryWorkoutService {
                 it[durationSeconds] = req.durationSeconds
                 it[distanceMeters] = req.distanceMeters
                 it[elevationGainMeters] = req.elevationGainMeters
-                it[notes] = req.notes
+                it[notes] = notesValue
+                it[workoutSource] = sourceValue
                 it[track] = req.trackEncoded
                 it[hrTrack] = heartRate.encoded
                 it[avgHeartRate] = heartRate.avg
@@ -95,7 +105,8 @@ class DiaryWorkoutService {
                 it[durationSeconds] = req.durationSeconds
                 it[distanceMeters] = req.distanceMeters
                 it[elevationGainMeters] = req.elevationGainMeters
-                it[notes] = req.notes
+                it[notes] = notesValue
+                it[workoutSource] = sourceValue
                 it[track] = req.trackEncoded
                 it[hrTrack] = heartRate.encoded
                 it[avgHeartRate] = heartRate.avg
@@ -315,6 +326,9 @@ class DiaryWorkoutService {
             plannedSessionId = this[Workouts.plannedSessionId],
             workoutType = this[Workouts.workoutType],
             rpe = this[Workouts.rpe],
+            source = this[Workouts.workoutSource],
+            externalId = this[Workouts.externalId],
+            sourceCompetitionId = this[Workouts.sourceCompetitionId],
             isDeleted = this[Workouts.isDeleted],
             runDetails = run?.let { RunDetailsResponse(cadenceSpm = it[RunDetails.cadenceSpm]) },
             bikeDetails = bike?.let {
@@ -346,4 +360,9 @@ class DiaryWorkoutService {
 
     private suspend fun <T> dbQuery(block: suspend () -> T): T =
         ioTransaction { block() }
+
+    private companion object {
+        /** Длина колонки `workouts.notes`. */
+        const val MAX_NOTES = 1000
+    }
 }

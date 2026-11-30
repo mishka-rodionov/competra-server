@@ -40,6 +40,11 @@ data class WorkoutRequest(
     @SerializedName("workoutType") val workoutType: String? = null,
     /** Субъективная тяжесть 1–10; вне шкалы — не поставлена. */
     @SerializedName("rpe") val rpe: Int? = null,
+    /**
+     * Откуда тренировка: APP / MANUAL / FILE (`WorkoutSource`); `null` — не менять. COMPETITION, `externalId` и
+     * `sourceCompetitionId` ставит только сервер (тренировки-старты, этап 3в).
+     */
+    @SerializedName("source") val source: String? = null,
     @SerializedName("runDetails") val runDetails: RunDetailsRequest? = null,
     @SerializedName("bikeDetails") val bikeDetails: BikeDetailsRequest? = null,
     @SerializedName("skiDetails") val skiDetails: SkiDetailsRequest? = null

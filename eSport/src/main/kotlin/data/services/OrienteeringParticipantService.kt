@@ -76,6 +76,8 @@ class OrienteeringParticipantService {
                 it[isOutOfCompetition] = req.isOutOfCompetition ?: false
                 it[updatedAt] = now
             }
+            // Участник с аккаунтом, внесённый организатором, — старт в плане дневника (этап 3в).
+            req.userId?.takeIf { it.isNotBlank() }?.let { RacePlans.ensureForUser(it, req.competitionId, now, restoreDeleted = true) }
         } else {
             if (existing[OrienteeringParticipants.competitionId] != req.competitionId) {
                 throw ForbiddenException("Участник принадлежит другому соревнованию")
@@ -109,6 +111,7 @@ class OrienteeringParticipantService {
             val groupChanged = existing[OrienteeringParticipants.groupId] != req.groupId
             if (outOfCompetition != wasOutOfCompetition || groupChanged) {
                 recalculateParticipantGroups(req.competitionId, req.id, existing[OrienteeringParticipants.groupId], req.groupId)
+                DiaryRaceWorkouts.syncGroups(req.competitionId, listOf(existing[OrienteeringParticipants.groupId], req.groupId), now)
             }
         }
 
@@ -221,6 +224,8 @@ class OrienteeringParticipantService {
             it[isChipGiven] = false
             it[updatedAt] = System.currentTimeMillis()
         }
+        // Старт в плане дневника; повторная регистрация после отмены восстанавливает удалённую плановую.
+        RacePlans.ensureForUser(userId, req.competitionId, System.currentTimeMillis(), restoreDeleted = true)
 
         OrienteeringParticipants.selectAll()
             .where { OrienteeringParticipants.id eq participantId }
@@ -294,10 +299,12 @@ class OrienteeringParticipantService {
             throw IllegalStateException("Регистрация завершена, отменить её уже нельзя")
         }
 
-        OrienteeringParticipants.deleteWhere {
+        val deleted = OrienteeringParticipants.deleteWhere {
             (OrienteeringParticipants.userId eq userId) and
             (OrienteeringParticipants.competitionId eq competitionId)
         }
+        RacePlans.cancelForUser(userId, competitionId, System.currentTimeMillis())
+        deleted
     }
 
     /**
@@ -392,7 +399,11 @@ class OrienteeringParticipantService {
             }
         }
         @Suppress("DEPRECATION")
-        OrienteeringParticipants.deleteWhere { OrienteeringParticipants.id eq id } > 0
+        val deleted = OrienteeringParticipants.deleteWhere { OrienteeringParticipants.id eq id } > 0
+        existing[OrienteeringParticipants.userId]?.takeIf { it.isNotBlank() }?.let {
+            RacePlans.cancelForUser(it, competitionId, System.currentTimeMillis())
+        }
+        deleted
     }
 
     private fun ResultRow.toResponse() = OrienteeringParticipantResponse(

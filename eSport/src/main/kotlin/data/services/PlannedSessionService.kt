@@ -7,6 +7,8 @@ import com.competra.data.database.ioTransaction
 import com.competra.data.requests.diary.PlannedSessionRequest
 import com.competra.data.response.diary.PlannedSessionResponse
 import com.competra.domain.diary.AzimuthTraining
+import com.competra.domain.diary.RaceDiary
+import com.competra.domain.diary.WorkoutType
 import com.competra.domain.diary.PlannedSessions as PlanRules
 import io.ktor.server.plugins.BadRequestException
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -53,11 +55,19 @@ class PlannedSessionService {
         // Удалённую плановую не восстанавливаем — клиент получит надгробие и уберёт её у себя.
         if (existing != null && existing[PlannedSessions.isDeleted]) return existing.toPlannedSessionResponse()
 
+        // Старт из Competra: дата и вид спорта — от соревнования, тип остаётся «Старт» (раздел 5.1).
+        val fromCompetition = existing?.get(PlannedSessions.sourceCompetitionId) != null
+        val workoutTypeValue = if (fromCompetition) WorkoutType.RACE else PlanRules.plannedWorkoutTypeOf(req.workoutType)
+        val priority = RaceDiary.racePriorityOf(req.racePriority)?.name?.takeIf { workoutTypeValue == WorkoutType.RACE }
+
         val id = if (existing != null) {
             PlannedSessions.update({ PlannedSessions.id eq existing[PlannedSessions.id] }) {
-                it[PlannedSessions.plannedDate] = plannedDate
-                it[PlannedSessions.sportType] = sportType
-                it[workoutType] = PlanRules.plannedWorkoutTypeOf(req.workoutType).name
+                if (!fromCompetition) {
+                    it[PlannedSessions.plannedDate] = plannedDate
+                    it[PlannedSessions.sportType] = sportType
+                }
+                it[workoutType] = workoutTypeValue.name
+                it[racePriority] = priority
                 it[trainingKind] = AzimuthTraining.trainingKindOf(req.trainingKind).name
                 it[title] = PlanRules.titleOf(req.title)
                 it[description] = PlanRules.descriptionOf(req.description)
@@ -76,7 +86,8 @@ class PlannedSessionService {
                 it[authorUserId] = userId
                 it[PlannedSessions.plannedDate] = plannedDate
                 it[PlannedSessions.sportType] = sportType
-                it[workoutType] = PlanRules.plannedWorkoutTypeOf(req.workoutType).name
+                it[workoutType] = workoutTypeValue.name
+                it[racePriority] = priority
                 it[trainingKind] = AzimuthTraining.trainingKindOf(req.trainingKind).name
                 it[title] = PlanRules.titleOf(req.title)
                 it[description] = PlanRules.descriptionOf(req.description)
@@ -143,6 +154,9 @@ internal fun ResultRow.toPlannedSessionResponse(): PlannedSessionResponse = Plan
     targetIntensityValue = this[PlannedSessions.targetIntensityValue],
     trainingCourseId = this[PlannedSessions.trainingCourseId],
     sortOrder = this[PlannedSessions.sortOrder],
+    racePriority = this[PlannedSessions.racePriority],
+    sourceCompetitionId = this[PlannedSessions.sourceCompetitionId],
+    sourceDay = this[PlannedSessions.sourceDay],
     isDeleted = this[PlannedSessions.isDeleted],
     updatedAt = this[PlannedSessions.updatedAt]
 )

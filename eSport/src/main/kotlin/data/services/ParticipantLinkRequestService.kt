@@ -43,7 +43,10 @@ import org.jetbrains.exposed.v1.jdbc.select
  *
  * «Непривязанный» — userId null ИЛИ пустая строка: Android пишет "" для вручную добавленных участников.
  */
-class ParticipantLinkRequestService(private val fcmService: FcmService) {
+class ParticipantLinkRequestService(
+    private val fcmService: FcmService,
+    private val raceTrackAttacher: RaceTrackAttacher? = null
+) {
 
     private val log = LoggerFactory.getLogger(ParticipantLinkRequestService::class.java)
 
@@ -363,6 +366,12 @@ class ParticipantLinkRequestService(private val fcmService: FcmService) {
             }
         }
         notices.forEach { send(it) }
+        if (approve) {
+            val participantId = dbQuery {
+                ParticipantLinkRequests.selectAll().where { ParticipantLinkRequests.id eq requestId }.single()[ParticipantLinkRequests.participantId]
+            }
+            raceTrackAttacher?.attachForParticipantsLater(listOf(participantId))
+        }
         return dbQuery { myRequestResponse(requestId) }
     }
 
@@ -382,6 +391,7 @@ class ParticipantLinkRequestService(private val fcmService: FcmService) {
             it[userId] = null
             it[updatedAt] = now
         }
+        RacePlans.cancelForUser(linkedUserId, participant[OrienteeringParticipants.competitionId], now)
         // Иначе в истории заявок так и висело бы «Привязан».
         ParticipantLinkRequests.update({
             (ParticipantLinkRequests.participantId eq participantId) and
@@ -424,6 +434,9 @@ class ParticipantLinkRequestService(private val fcmService: FcmService) {
                 it[userId] = claimantId
                 it[updatedAt] = now
             }
+            // Старт в плане дневника и тренировка-старт (training-plan-stages-3-4.md, 5.1–5.2).
+            RacePlans.ensureForUser(claimantId, competitionId, now, restoreDeleted = true)
+            DiaryRaceWorkouts.syncParticipant(participantId, now)
         }
         ParticipantLinkRequests.update({ ParticipantLinkRequests.id eq requestId }) {
             it[status] = STATUS_APPROVED
@@ -564,6 +577,7 @@ class ParticipantLinkRequestService(private val fcmService: FcmService) {
             linkLocked(organizerId, userId, participantIds.distinct(), System.currentTimeMillis())
         }
         notices.forEach { send(it) }
+        raceTrackAttacher?.attachForParticipantsLater(participantIds.distinct())
         return OrganizerLinkResultResponse(count)
     }
 
@@ -649,6 +663,8 @@ class ParticipantLinkRequestService(private val fcmService: FcmService) {
                 it[OrienteeringParticipants.userId] = userId
                 it[updatedAt] = now
             }
+            RacePlans.ensureForUser(userId, competitionId, now, restoreDeleted = true)
+            DiaryRaceWorkouts.syncParticipant(participantId, now)
 
             // Заявки на этого участника решены: свою — одобряем, чужие — отклоняем.
             ParticipantLinkRequests.selectAll()

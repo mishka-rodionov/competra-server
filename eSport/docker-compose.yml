@@ -12,6 +12,8 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-ktor_server}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-ktor_audience}
       RABBITMQ_URI: amqp://competra:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      # Тренировки-старты дневника берут онлайн-трек участника у процесса трекинга по docker-сети.
+      TRACKING_INTERNAL_URL: ${TRACKING_INTERNAL_URL:-http://tracking:8080}
       SMTP_USER: ${SMTP_USER}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       LOKI_URL: ${LOKI_URL:-}

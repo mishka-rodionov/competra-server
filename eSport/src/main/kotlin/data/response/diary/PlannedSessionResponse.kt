@@ -17,6 +17,12 @@ data class PlannedSessionResponse(
     @SerializedName("targetIntensityValue") val targetIntensityValue: Int?,
     @SerializedName("trainingCourseId") val trainingCourseId: Long?,
     @SerializedName("sortOrder") val sortOrder: Int,
+    /** Приоритет старта A / B / C у плановой типа RACE. */
+    @SerializedName("racePriority") val racePriority: String?,
+    /** Соревнование Competra, из регистрации на которое сервер создал плановую; дату и вид спорта она берёт оттуда. */
+    @SerializedName("sourceCompetitionId") val sourceCompetitionId: String?,
+    /** День многодневного соревнования (0 — первый). */
+    @SerializedName("sourceDay") val sourceDay: Int?,
     @SerializedName("isDeleted") val isDeleted: Boolean,
     @SerializedName("updatedAt") val updatedAt: Long
 )

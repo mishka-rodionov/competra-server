@@ -26,6 +26,12 @@ data class WorkoutResponse(
     @SerializedName("plannedSessionId") val plannedSessionId: Long? = null,
     @SerializedName("workoutType") val workoutType: String? = null,
     @SerializedName("rpe") val rpe: Int? = null,
+    /** APP / MANUAL / FILE / COMPETITION; `null` — тренировка до этапа 3в. */
+    @SerializedName("source") val source: String? = null,
+    /** У тренировки-старта — id участника соревнования. */
+    @SerializedName("externalId") val externalId: String? = null,
+    /** Соревнование тренировки-старта — ссылка «Результаты соревнования». */
+    @SerializedName("sourceCompetitionId") val sourceCompetitionId: String? = null,
     /** Надгробие удалённой тренировки — только в `GET /diary/workouts?includeDeleted=true` и в ответе upsert. */
     @SerializedName("isDeleted") val isDeleted: Boolean = false,
     @SerializedName("runDetails") val runDetails: RunDetailsResponse? = null,

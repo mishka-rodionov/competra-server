@@ -45,6 +45,11 @@ object Competitions : Table("competitions") {
     /** Организатор произвольным текстом (ФИО) — для случаев, когда он не зарегистрирован в системе
      * (например, оцифровка прошедшего соревнования). Независим от [mainOrganizerId]. */
     val organizerName = varchar("organizer_name", 200).nullable()
+    /**
+     * Когда результаты впервые опубликованы после выхода тренировок-стартов (дневник, этап 3в). `null` —
+     * тренировки-старты по соревнованию не создаются: задним числом их нет.
+     */
+    val raceWorkoutsSince = long("race_workouts_since").nullable()
 
     override val primaryKey = PrimaryKey(id)
 }
