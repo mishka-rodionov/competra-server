@@ -185,6 +185,12 @@
 | POST | `/api/diary/planned-sessions` | `List<PlannedSessionRequest>` | Upsert плановых тренировок (без server-wins/409), ответ — в том же порядке. Неверная `plannedDate` — 400. Удалённая плановая правкой не восстанавливается — в ответе надгробие |
 | GET | `/api/diary/planned-sessions` | `from`, `to` (`YYYY-MM-DD`, опц., включительно) | Плановые пользователя, **включая удалённые** (`isDeleted: true`) — для синка. Неверный формат — 400 |
 | DELETE | `/api/diary/planned-sessions/{id}` | — | Мягкое удаление; привязанные тренировки остаются, ссылка `plannedSessionId` у них обнуляется |
+| POST | `/api/diary/seasons` | `List<SeasonRequest>` | Upsert сезонов (без 409), ответ — в том же порядке. Пустое `title`, неверные даты (`YYYY-MM-DD`, начало ≤ конца, не длиннее двух лет) — 400. Удалённый правкой не восстанавливается |
+| GET | `/api/diary/seasons` | — | Сезоны пользователя, **включая удалённые** — для синка |
+| DELETE | `/api/diary/seasons/{id}` | — | Мягкое удаление; блоки сезона остаются вне сезона (`seasonId = null`) |
+| POST | `/api/diary/training-blocks` | `List<TrainingBlockRequest>` | Upsert блоков плана (без 409). Даты приводятся к целым неделям (пн–вс); больше 8 недель или незнакомая `phase` — 400. Пересечения не проверяются |
+| GET | `/api/diary/training-blocks` | `from`, `to` (`YYYY-MM-DD`, опц.) | Блоки, пересекающие отрезок, **включая удалённые** |
+| DELETE | `/api/diary/training-blocks/{id}` | — | Мягкое удаление |
 | GET | `/api/diary/race-results` | `from`, `to` (`YYYY-MM-DD`, опц.) | Результаты пользователя на соревнованиях Competra с опубликованными результатами (`RaceResultResponse`: `competitionId`, `competitionTitle`, `date`, `participantId`, `groupName`, `status`, `rank`, `rankedCount`, `timeSeconds`, `gapSeconds`, `totalScore`, `resultLine`, `resultUrl`). Только свои. Неверный формат — 400 |
 
 `WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType` (`RUNNING` / `CYCLING` / `SKIING` /
@@ -260,6 +266,13 @@
 привязанной тренировки; повторная регистрация восстанавливает их. Смена дат или названия соревнования переносит
 плановые. У такой плановой дата, вид спорта и тип от соревнования — правка клиента их не меняет. При старте сервера
 плановые создаются для уже существующих регистраций (идемпотентно, удалённые спортсменом не возвращаются).
+
+`SeasonRequest` / `SeasonResponse` (этап 3а): `seasonId`/`id`, `title` (до 200), `startDate`, `endDate` (`YYYY-MM-DD`;
+по умолчанию клиенты предлагают 1 ноября — 31 октября), `goal` (до 500). `TrainingBlockRequest` / `TrainingBlockResponse`:
+`trainingBlockId`/`id`, `seasonId` (свой неудалённый сезон, иначе `null` — блок вне сезона), `startDate` (понедельник),
+`endDate` (воскресенье), `phase` (`BASE` / `BUILD` / `PEAK` / `RACE` / `RECOVERY` / `TRANSITION`), `title`,
+`targetWeeklyDurationSeconds` (до 7 суток), `targetZoneShare` (пять долей Z1..Z5 с суммой 100, иначе `null`), `notes`.
+В ответах — ещё `isDeleted`, `updatedAt`. В базе у обеих таблиц есть `author_user_id` (задел под тренера).
 
 При старте сервера тренировки со статусом `PLANNED` переводятся в плановые (день — по `scheduledDate` в поясе
 Europe/Moscow, задание — из заметки, цели — из длительности и дистанции), а сами тренировки мягко удаляются.

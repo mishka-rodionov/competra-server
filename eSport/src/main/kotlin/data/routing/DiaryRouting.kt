@@ -8,6 +8,9 @@ import com.competra.data.response.base.CommonModel
 import com.competra.data.services.DiaryWorkoutService
 import com.competra.data.services.PlannedSessionService
 import com.competra.data.services.RaceResultService
+import com.competra.data.services.SeasonService
+import com.competra.data.requests.diary.SeasonRequest
+import com.competra.data.requests.diary.TrainingBlockRequest
 import com.competra.data.services.TrainingCourseService
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -28,7 +31,8 @@ fun Route.diaryRoutes(
     diaryWorkoutService: DiaryWorkoutService,
     trainingCourseService: TrainingCourseService,
     plannedSessionService: PlannedSessionService,
-    raceResultService: RaceResultService
+    raceResultService: RaceResultService,
+    seasonService: SeasonService
 ) {
     post("/diary/workouts") {
         val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
@@ -77,6 +81,50 @@ fun Route.diaryRoutes(
     trainingCourseRoutes(trainingCourseService)
     plannedSessionRoutes(plannedSessionService)
     raceResultRoutes(raceResultService)
+    seasonRoutes(seasonService)
+}
+
+/** Сезоны и блоки плана (этап 3а). Только свои, без 409, удаление мягкое, GET — с удалёнными. */
+private fun Route.seasonRoutes(service: SeasonService) {
+    post("/diary/seasons") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@post call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val result = service.upsertSeasons(userId, call.receive<List<SeasonRequest>>())
+        call.respond(CommonModel<Any>().also { it.status = 1; it.result = result })
+    }
+    get("/diary/seasons") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@get call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        call.respond(CommonModel<Any>().also { it.status = 1; it.result = service.getSeasons(userId) })
+    }
+    delete("/diary/seasons/{id}") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@delete call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val id = call.parameters["id"]?.toLongOrNull()
+            ?: return@delete call.respond(HttpStatusCode.BadRequest, badRequest("id is required"))
+        service.deleteSeason(id, userId)
+        call.respond(CommonModel<Any>().also { it.status = 1 })
+    }
+    post("/diary/training-blocks") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@post call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val result = service.upsertBlocks(userId, call.receive<List<TrainingBlockRequest>>())
+        call.respond(CommonModel<Any>().also { it.status = 1; it.result = result })
+    }
+    get("/diary/training-blocks") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@get call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val range = call.dateRangeOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest, badRequest("from/to must be YYYY-MM-DD"))
+        call.respond(CommonModel<Any>().also { it.status = 1; it.result = service.getBlocks(userId, range.first, range.second) })
+    }
+    delete("/diary/training-blocks/{id}") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@delete call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val id = call.parameters["id"]?.toLongOrNull()
+            ?: return@delete call.respond(HttpStatusCode.BadRequest, badRequest("id is required"))
+        service.deleteBlock(id, userId)
+        call.respond(CommonModel<Any>().also { it.status = 1 })
+    }
 }
 
 /** Результаты пользователя по соревнованиям Competra (этап 3в): только свои, только опубликованные. */

@@ -37,6 +37,8 @@ import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
 import com.competra.data.database.entity.diary.PlannedSessions
+import com.competra.data.database.entity.diary.Seasons
+import com.competra.data.database.entity.diary.TrainingBlocks
 import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.data.requests.CodeVerificationRequest
@@ -126,6 +128,8 @@ fun Application.configureDatabases() {
             DeviceTokens,
             TrainingCourses,
             PlannedSessions,
+            Seasons,
+            TrainingBlocks,
             Workouts,
             AzimuthLegResults,
             RunDetails,
