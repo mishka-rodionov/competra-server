@@ -9,6 +9,8 @@ import com.competra.data.services.DiaryWorkoutService
 import com.competra.data.services.PlannedSessionService
 import com.competra.data.services.RaceResultService
 import com.competra.data.services.SeasonService
+import com.competra.data.services.PlanTemplateService
+import com.competra.data.requests.diary.PlanTemplateRequest
 import com.competra.data.requests.diary.SeasonRequest
 import com.competra.data.requests.diary.TrainingBlockRequest
 import com.competra.data.services.TrainingCourseService
@@ -32,7 +34,8 @@ fun Route.diaryRoutes(
     trainingCourseService: TrainingCourseService,
     plannedSessionService: PlannedSessionService,
     raceResultService: RaceResultService,
-    seasonService: SeasonService
+    seasonService: SeasonService,
+    planTemplateService: PlanTemplateService
 ) {
     post("/diary/workouts") {
         val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
@@ -82,6 +85,30 @@ fun Route.diaryRoutes(
     plannedSessionRoutes(plannedSessionService)
     raceResultRoutes(raceResultService)
     seasonRoutes(seasonService)
+    planTemplateRoutes(planTemplateService)
+}
+
+/** Шаблоны недели (этап 3д). Только свои, без 409, удаление мягкое, GET — с удалёнными. */
+private fun Route.planTemplateRoutes(service: PlanTemplateService) {
+    post("/diary/plan-templates") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@post call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val result = service.upsertAll(userId, call.receive<List<PlanTemplateRequest>>())
+        call.respond(CommonModel<Any>().also { it.status = 1; it.result = result })
+    }
+    get("/diary/plan-templates") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@get call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        call.respond(CommonModel<Any>().also { it.status = 1; it.result = service.getByUser(userId) })
+    }
+    delete("/diary/plan-templates/{id}") {
+        val userId = call.principal<JWTPrincipal>()?.payload?.getClaim("userId")?.asString()
+            ?: return@delete call.respond(HttpStatusCode.Unauthorized, unauthorized())
+        val id = call.parameters["id"]?.toLongOrNull()
+            ?: return@delete call.respond(HttpStatusCode.BadRequest, badRequest("id is required"))
+        service.markDeleted(id, userId)
+        call.respond(CommonModel<Any>().also { it.status = 1 })
+    }
 }
 
 /** Сезоны и блоки плана (этап 3а). Только свои, без 409, удаление мягкое, GET — с удалёнными. */

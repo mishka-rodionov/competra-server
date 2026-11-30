@@ -10,6 +10,9 @@ import java.time.format.DateTimeParseException
  */
 enum class WorkoutType { EASY, LONG, TEMPO, INTERVALS, TECHNIQUE, STRENGTH, RECOVERY, RACE, OTHER }
 
+/** Причина пропуска плановой («Пропущу…», этап 3г). */
+enum class SkipReason { ILLNESS, INJURY, FATIGUE, WEATHER, WORK, FAMILY, OTHER }
+
 /** Как задана целевая интенсивность плановой тренировки. */
 enum class TargetIntensityType { HEART_RATE_ZONE, RPE }
 
@@ -78,6 +81,16 @@ object PlannedSessions {
 
     /** Короткий заголовок: обрезанный, пустой — `null`. */
     fun titleOf(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TITLE_LENGTH)
+
+    const val MAX_SKIP_NOTE_LENGTH = 500
+
+    /** Причина пропуска; незнакомое значение — «Другое», `null` — пропуска нет. */
+    fun skipReasonOf(value: String?): SkipReason? =
+        value?.let { reason -> SkipReason.entries.firstOrNull { it.name == reason } ?: SkipReason.OTHER }
+
+    /** Заметка к пропуску — только вместе с причиной. */
+    fun skipNoteOf(reason: SkipReason?, value: String?): String? =
+        reason?.let { value?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_SKIP_NOTE_LENGTH) }
 
     /** Задание целиком: пустое — `null`. */
     fun descriptionOf(value: String?): String? =

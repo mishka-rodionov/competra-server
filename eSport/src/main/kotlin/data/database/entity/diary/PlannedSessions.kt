@@ -44,6 +44,9 @@ object PlannedSessions : Table("planned_sessions") {
     val sourceCompetitionId = varchar("source_competition_id", 200).nullable()
     /** День многодневного соревнования (0 — первый). */
     val sourceDay = integer("source_day").nullable()
+    /** Причина пропуска (`SkipReason`, этап 3г); статус «Пропущена: болезнь» выводят клиенты. */
+    val skipReason = varchar("skip_reason", 20).nullable()
+    val skipNote = varchar("skip_note", 500).nullable()
     val isDeleted = bool("is_deleted").default(false)
     val updatedAt = long("updated_at").default(0L)
 

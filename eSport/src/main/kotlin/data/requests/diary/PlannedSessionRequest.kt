@@ -26,5 +26,9 @@ data class PlannedSessionRequest(
     @SerializedName("trainingCourseId") val trainingCourseId: Long? = null,
     @SerializedName("sortOrder") val sortOrder: Int? = null,
     /** Приоритет старта A / B / C — только у типа RACE; незнакомое значение — не задан. */
-    @SerializedName("racePriority") val racePriority: String? = null
+    @SerializedName("racePriority") val racePriority: String? = null,
+    /** Причина пропуска (`SkipReason`); `null` — пропуска нет, незнакомая — OTHER. */
+    @SerializedName("skipReason") val skipReason: String? = null,
+    /** Заметка к пропуску, до 500 символов; без причины не сохраняется. */
+    @SerializedName("skipNote") val skipNote: String? = null
 )

@@ -78,3 +78,74 @@ class SeasonsDbTest {
         assertTrue(service.getBlocks(user, null, null).first().isDeleted)
     }
 }
+
+/** Шаблоны недели и пропуск с причиной (этап 3г–3д) на H2. */
+class PlanTemplatesDbTest {
+
+    private val user = "athlete"
+
+    @BeforeTest
+    fun setUp() {
+        val database = Database.connect(
+            url = "jdbc:h2:mem:tpl-${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+            driver = "org.h2.Driver"
+        )
+        transaction(database) {
+            SchemaUtils.create(
+                com.competra.data.database.entity.diary.PlanTemplates,
+                com.competra.data.database.entity.diary.TrainingCourses,
+                com.competra.data.database.entity.diary.PlannedSessions
+            )
+        }
+    }
+
+    @Test
+    fun `template sessions are normalized and soft-deleted templates stay tombstones`() = runBlocking {
+        val service = PlanTemplateService()
+        val saved = service.upsertAll(
+            user,
+            listOf(
+                com.competra.data.requests.diary.PlanTemplateRequest(
+                    null, "Базовая неделя 6 ч",
+                    listOf(
+                        com.competra.data.requests.diary.TemplateSessionDto(3, 0, "RUNNING", "INTERVALS", targetDurationSeconds = 3600, targetIntensityType = "HEART_RATE_ZONE", targetIntensityValue = 9),
+                        com.competra.data.requests.diary.TemplateSessionDto(1, 0, "RUNNING", "SPRINT", targetDurationSeconds = 2700),
+                        com.competra.data.requests.diary.TemplateSessionDto(8, 0, "RUNNING", "EASY"),
+                        com.competra.data.requests.diary.TemplateSessionDto(2, 0, null, "EASY")
+                    )
+                )
+            )
+        ).single()
+        assertEquals(listOf(1, 3), saved.sessions.map { it.dayOfWeek })
+        assertEquals("OTHER", saved.sessions[0].workoutType)
+        assertNull(saved.sessions[1].targetIntensityType, "зона 9 — вне шкалы")
+        assertEquals(saved, service.getByUser(user).single())
+        assertTrue(service.getByUser("other").isEmpty())
+        service.markDeleted(saved.id, user)
+        val edited = service.upsertAll(user, listOf(com.competra.data.requests.diary.PlanTemplateRequest(saved.id, "Новое", emptyList()))).single()
+        assertTrue(edited.isDeleted)
+        assertEquals("Базовая неделя 6 ч", edited.title)
+    }
+
+    @Test
+    fun `skip reason is stored with its note, unknown reason becomes OTHER, no reason clears the note`() = runBlocking {
+        val plans = PlannedSessionService()
+        val plan = plans.upsertAll(
+            user,
+            listOf(com.competra.data.requests.diary.PlannedSessionRequest(null, "2026-12-03", "RUNNING", "EASY", skipReason = "ILLNESS", skipNote = " ОРВИ "))
+        ).single()
+        assertEquals("ILLNESS", plan.skipReason)
+        assertEquals("ОРВИ", plan.skipNote)
+        val unknown = plans.upsertAll(
+            user,
+            listOf(com.competra.data.requests.diary.PlannedSessionRequest(plan.id, "2026-12-03", "RUNNING", "EASY", skipReason = "VACATION"))
+        ).single()
+        assertEquals("OTHER", unknown.skipReason)
+        val cleared = plans.upsertAll(
+            user,
+            listOf(com.competra.data.requests.diary.PlannedSessionRequest(plan.id, "2026-12-03", "RUNNING", "EASY", skipNote = "забыл"))
+        ).single()
+        assertNull(cleared.skipReason)
+        assertNull(cleared.skipNote)
+    }
+}

@@ -59,6 +59,8 @@ class PlannedSessionService {
         val fromCompetition = existing?.get(PlannedSessions.sourceCompetitionId) != null
         val workoutTypeValue = if (fromCompetition) WorkoutType.RACE else PlanRules.plannedWorkoutTypeOf(req.workoutType)
         val priority = RaceDiary.racePriorityOf(req.racePriority)?.name?.takeIf { workoutTypeValue == WorkoutType.RACE }
+        val skip = PlanRules.skipReasonOf(req.skipReason)
+        val skipNoteValue = PlanRules.skipNoteOf(skip, req.skipNote)
 
         val id = if (existing != null) {
             PlannedSessions.update({ PlannedSessions.id eq existing[PlannedSessions.id] }) {
@@ -68,6 +70,8 @@ class PlannedSessionService {
                 }
                 it[workoutType] = workoutTypeValue.name
                 it[racePriority] = priority
+                it[skipReason] = skip?.name
+                it[skipNote] = skipNoteValue
                 it[trainingKind] = AzimuthTraining.trainingKindOf(req.trainingKind).name
                 it[title] = PlanRules.titleOf(req.title)
                 it[description] = PlanRules.descriptionOf(req.description)
@@ -88,6 +92,8 @@ class PlannedSessionService {
                 it[PlannedSessions.sportType] = sportType
                 it[workoutType] = workoutTypeValue.name
                 it[racePriority] = priority
+                it[skipReason] = skip?.name
+                it[skipNote] = skipNoteValue
                 it[trainingKind] = AzimuthTraining.trainingKindOf(req.trainingKind).name
                 it[title] = PlanRules.titleOf(req.title)
                 it[description] = PlanRules.descriptionOf(req.description)
@@ -157,6 +163,8 @@ internal fun ResultRow.toPlannedSessionResponse(): PlannedSessionResponse = Plan
     racePriority = this[PlannedSessions.racePriority],
     sourceCompetitionId = this[PlannedSessions.sourceCompetitionId],
     sourceDay = this[PlannedSessions.sourceDay],
+    skipReason = this[PlannedSessions.skipReason],
+    skipNote = this[PlannedSessions.skipNote],
     isDeleted = this[PlannedSessions.isDeleted],
     updatedAt = this[PlannedSessions.updatedAt]
 )

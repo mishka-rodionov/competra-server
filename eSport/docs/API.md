@@ -191,6 +191,9 @@
 | POST | `/api/diary/training-blocks` | `List<TrainingBlockRequest>` | Upsert блоков плана (без 409). Даты приводятся к целым неделям (пн–вс); больше 8 недель или незнакомая `phase` — 400. Пересечения не проверяются |
 | GET | `/api/diary/training-blocks` | `from`, `to` (`YYYY-MM-DD`, опц.) | Блоки, пересекающие отрезок, **включая удалённые** |
 | DELETE | `/api/diary/training-blocks/{id}` | — | Мягкое удаление |
+| POST | `/api/diary/plan-templates` | `List<PlanTemplateRequest>` | Upsert шаблонов недели (без 409). Пустое `title` — 400; плановые с днём недели вне 1–7 или без вида спорта отбрасываются, не больше 50. Удалённый правкой не восстанавливается |
+| GET | `/api/diary/plan-templates` | — | Шаблоны пользователя, **включая удалённые** |
+| DELETE | `/api/diary/plan-templates/{id}` | — | Мягкое удаление |
 | GET | `/api/diary/race-results` | `from`, `to` (`YYYY-MM-DD`, опц.) | Результаты пользователя на соревнованиях Competra с опубликованными результатами (`RaceResultResponse`: `competitionId`, `competitionTitle`, `date`, `participantId`, `groupName`, `status`, `rank`, `rankedCount`, `timeSeconds`, `gapSeconds`, `totalScore`, `resultLine`, `resultUrl`). Только свои. Неверный формат — 400 |
 
 `WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType` (`RUNNING` / `CYCLING` / `SKIING` /
@@ -256,7 +259,16 @@
 `targetIntensityType` (`HEART_RATE_ZONE` со значением 1–5 или `RPE` со значением 1–10) и `targetIntensityValue`
 (вне диапазона — интенсивность не задана), `trainingCourseId` (своя тренировочная дистанция азимута, иначе `null`),
 `sortOrder` (порядок в дне), `racePriority` (`A` / `B` / `C`, только у `RACE`). В ответе — ещё `isDeleted`, `updatedAt`,
-`sourceCompetitionId` и `sourceDay` (день многодневки, 0 — первый) у плановой, созданной из регистрации. Статус плановой («Выполнена» /
+`sourceCompetitionId` и `sourceDay` (день многодневки, 0 — первый) у плановой, созданной из регистрации.
+Пропуск с причиной (этап 3г): `skipReason` (`ILLNESS` / `INJURY` / `FATIGUE` / `WEATHER` / `WORK` / `FAMILY` / `OTHER`;
+незнакомая — `OTHER`, `null` — пропуска нет) и `skipNote` (до 500, только вместе с причиной). Статус «Пропущена:
+болезнь» выводят клиенты (есть причина и нет привязанной тренировки).
+
+`PlanTemplateRequest` / `PlanTemplateResponse` (этап 3д): `planTemplateId`/`id`, `title`, `sessions` — список
+`TemplateSessionDto`: `dayOfWeek` (1 — пн … 7 — вс), `sortOrder`, `sportType`, `workoutType`, `title`, `description`,
+`targetDurationSeconds`, `targetDistanceMeters`, `targetIntensityType` / `targetIntensityValue` (правила — как у плановой).
+Хранится JSON-ом в `plan_templates.sessions`. «Заполнить неделю из шаблона» и «Копировать неделю» — клиентские операции,
+обычные upsert'ы плановых. Статус плановой («Выполнена» /
 «Пропущена» / «Сегодня» / «Впереди») не хранится — его выводят клиенты по привязанной тренировке и дате.
 В базе у плановой есть `author_user_id` (задел под тренера, пока равен владельцу).
 

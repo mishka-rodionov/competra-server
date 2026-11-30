@@ -26,6 +26,7 @@ import com.competra.data.services.DeviceTokenService
 import com.competra.data.services.DiaryWorkoutService
 import com.competra.data.services.RaceResultService
 import com.competra.data.services.SeasonService
+import com.competra.data.services.PlanTemplateService
 import com.competra.data.services.RaceTrackAttacher
 import com.competra.data.services.DistanceService
 import com.competra.data.services.FcmService
@@ -146,7 +147,7 @@ fun Application.configureRouting() {
 
                 orienteeringRoutes(competitionService, groupService, participantService, resultService, distanceService, organizerService)
                 deviceRoutes(deviceTokenService, fcmService)
-                diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService, RaceResultService(), SeasonService())
+                diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService, RaceResultService(), SeasonService(), PlanTemplateService())
                 clubsRoutes(clubService, clubMemberService, clubJoinRequestService)
                 teamsRoutes(teamService, teamMemberService)
                 ratingRoutes(ratingService, participantLinkRequestService)

@@ -39,6 +39,7 @@ import com.competra.data.database.entity.diary.SkiDetails
 import com.competra.data.database.entity.diary.PlannedSessions
 import com.competra.data.database.entity.diary.Seasons
 import com.competra.data.database.entity.diary.TrainingBlocks
+import com.competra.data.database.entity.diary.PlanTemplates
 import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.data.requests.CodeVerificationRequest
@@ -130,6 +131,7 @@ fun Application.configureDatabases() {
             PlannedSessions,
             Seasons,
             TrainingBlocks,
+            PlanTemplates,
             Workouts,
             AzimuthLegResults,
             RunDetails,
@@ -192,6 +194,9 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_auto_created BOOLEAN NOT NULL DEFAULT FALSE")
         exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_workouts_external ON workouts (user_id, source, external_id)")
         exec("ALTER TABLE competitions ADD COLUMN IF NOT EXISTS race_workouts_since BIGINT")
+        // Пропуск с причиной (этап 3г); таблицы seasons, training_blocks, plan_templates создаёт SchemaUtils.create выше.
+        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS skip_reason VARCHAR(20)")
+        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS skip_note VARCHAR(500)")
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.

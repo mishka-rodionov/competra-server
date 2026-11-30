@@ -23,6 +23,8 @@ data class PlannedSessionResponse(
     @SerializedName("sourceCompetitionId") val sourceCompetitionId: String?,
     /** День многодневного соревнования (0 — первый). */
     @SerializedName("sourceDay") val sourceDay: Int?,
+    @SerializedName("skipReason") val skipReason: String?,
+    @SerializedName("skipNote") val skipNote: String?,
     @SerializedName("isDeleted") val isDeleted: Boolean,
     @SerializedName("updatedAt") val updatedAt: Long
 )
