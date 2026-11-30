@@ -177,26 +177,11 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS workout_type VARCHAR(20)")
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS rpe INTEGER CONSTRAINT chk_workouts_rpe CHECK (rpe BETWEEN 1 AND 10)")
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE")
+        // Колонки этапа 3 дневника — ДО любых selectAll по workouts / planned_sessions / competitions: Exposed
+        // перечисляет все колонки таблицы, и запрос к таблице без них падает (так 30.11.2026 не стартовал прод).
+        DiaryStage3Schema.addColumns(this)
         // Старые PLANNED-тренировки → плановые; идемпотентно (переведённые мягко удаляются).
         PlannedWorkoutsMigration.migrate()
-        // Старты в плане и тренировки-старты (training-plan-stages-3-4.md, этап 3в).
-        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS race_priority VARCHAR(1)")
-        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS source_competition_id VARCHAR(200)")
-        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS source_day INTEGER")
-        exec(
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_planned_sessions_source " +
-                "ON planned_sessions (user_id, source_competition_id, source_day)"
-        )
-        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS source VARCHAR(20)")
-        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS external_id VARCHAR(100)")
-        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS source_competition_id VARCHAR(36)")
-        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS external_note VARCHAR(300)")
-        exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_auto_created BOOLEAN NOT NULL DEFAULT FALSE")
-        exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_workouts_external ON workouts (user_id, source, external_id)")
-        exec("ALTER TABLE competitions ADD COLUMN IF NOT EXISTS race_workouts_since BIGINT")
-        // Пропуск с причиной (этап 3г); таблицы seasons, training_blocks, plan_templates создаёт SchemaUtils.create выше.
-        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS skip_reason VARCHAR(20)")
-        exec("ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS skip_note VARCHAR(500)")
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
         // Группа может быть без дистанции (регистрация открыта до планирования дистанций). Раньше
         // «без дистанции» хранилось как 0 — Gson клал JSON null в Kotlin `Long` нулём.
