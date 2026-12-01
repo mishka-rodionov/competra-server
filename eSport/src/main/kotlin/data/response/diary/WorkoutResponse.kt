@@ -2,6 +2,7 @@ package com.competra.data.response.diary
 
 import com.competra.data.requests.diary.AzimuthLegResultDto
 import com.competra.data.requests.diary.WorkoutLapDto
+import com.competra.data.requests.diary.WorkoutSourceLinkDto
 import com.google.gson.annotations.SerializedName
 
 data class WorkoutResponse(
@@ -27,10 +28,14 @@ data class WorkoutResponse(
     @SerializedName("plannedSessionId") val plannedSessionId: Long? = null,
     @SerializedName("workoutType") val workoutType: String? = null,
     @SerializedName("rpe") val rpe: Int? = null,
-    /** APP / MANUAL / FILE / COMPETITION; `null` — тренировка до этапа 3в. */
+    /** APP / MANUAL / FILE / COMPETITION / HEALTH_CONNECT / POLAR; `null` — тренировка до этапа 3в. */
     @SerializedName("source") val source: String? = null,
-    /** У тренировки-старта — id участника соревнования. */
+    /** У тренировки-старта — id участника соревнования (копия связи основного источника). */
     @SerializedName("externalId") val externalId: String? = null,
+    /** Кто записал тренировку у источника: «Garmin Connect», «Polar Flow», «Samsung Health». */
+    @SerializedName("sourceApp") val sourceApp: String? = null,
+    /** Все внешние id тренировки (`workout_source_links`) по источнику и id. */
+    @SerializedName("sourceLinks") val sourceLinks: List<WorkoutSourceLinkDto> = emptyList(),
     /** Соревнование тренировки-старта — ссылка «Результаты соревнования». */
     @SerializedName("sourceCompetitionId") val sourceCompetitionId: String? = null,
     /** Круги тренировки по порядку (`workout_laps`). */

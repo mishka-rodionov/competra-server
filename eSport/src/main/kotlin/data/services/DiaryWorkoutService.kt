@@ -11,6 +11,7 @@ import com.competra.data.database.entity.diary.WorkoutLaps
 import com.competra.data.requests.diary.WorkoutLapDto
 import com.competra.data.requests.diary.AzimuthLegResultDto
 import com.competra.data.requests.diary.WorkoutRequest
+import com.competra.data.requests.diary.WorkoutSourceLinkDto
 import com.competra.data.response.diary.BikeDetailsResponse
 import com.competra.data.response.diary.RunDetailsResponse
 import com.competra.data.response.diary.SkiDetailsResponse
@@ -49,11 +50,19 @@ class DiaryWorkoutService {
     }
 
     private fun upsertOne(userId: String, req: WorkoutRequest, now: Long): WorkoutResponse {
+        val clientLinks = clientLinksOf(req)
+        // Тренировка по workoutId, иначе — по уже известному внешнему id (Health Connect): та же запись с часов,
+        // присланная повторно (переустановка приложения, потерянный ответ), не создаёт дубль.
         val existing = req.workoutId?.let { id ->
             Workouts.selectAll().where { (Workouts.id eq id) and (Workouts.userId eq userId) }.singleOrNull()
+        } ?: clientLinks?.let { links ->
+            WorkoutLinks.firstLinkedWorkoutId(userId, links)?.let { id ->
+                Workouts.selectAll().where { (Workouts.id eq id) and (Workouts.userId eq userId) }.singleOrNull()
+            }
         }
 
-        // Удалённую не восстанавливаем — клиент получит надгробие и уберёт тренировку у себя.
+        // Удалённую не восстанавливаем — клиент получит надгробие и уберёт тренировку у себя. Так и тренировка с
+        // часов, удалённая спортсменом, не возвращается повторным импортом (связь надгробия остаётся).
         if (existing != null && existing[Workouts.isDeleted]) return existing.toResponse()
 
         val heartRate = heartRateOf(req)
@@ -65,6 +74,8 @@ class DiaryWorkoutService {
         val isRace = existing?.get(Workouts.workoutSource) == WorkoutSource.COMPETITION.name
         val sourceValue = if (isRace) WorkoutSource.COMPETITION.name
             else RaceDiary.clientSourceOf(req.source)?.name ?: existing?.get(Workouts.workoutSource)
+        val sourceAppValue = req.sourceApp?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_SOURCE_APP)
+            ?: existing?.get(Workouts.sourceApp)
         val notesValue = existing?.get(Workouts.externalNote)?.takeIf { isRace }
             ?.let { line -> RaceDiary.notesWithResult(req.notes, line, line, MAX_NOTES) }
             ?: req.notes
@@ -80,6 +91,7 @@ class DiaryWorkoutService {
                 it[elevationGainMeters] = req.elevationGainMeters
                 it[notes] = notesValue
                 it[workoutSource] = sourceValue
+                it[sourceApp] = sourceAppValue
                 it[track] = req.trackEncoded
                 it[hrTrack] = heartRate.encoded
                 it[avgHeartRate] = heartRate.avg
@@ -109,6 +121,7 @@ class DiaryWorkoutService {
                 it[elevationGainMeters] = req.elevationGainMeters
                 it[notes] = notesValue
                 it[workoutSource] = sourceValue
+                it[sourceApp] = sourceAppValue
                 it[track] = req.trackEncoded
                 it[hrTrack] = heartRate.encoded
                 it[avgHeartRate] = heartRate.avg
@@ -128,6 +141,15 @@ class DiaryWorkoutService {
         }
 
         if (plannedSession != null) movePlannedSessionLink(userId, plannedSession, workoutId, now)
+        clientLinks?.let { links ->
+            WorkoutLinks.replace(workoutId, userId, CLIENT_LINK_SOURCES, links, now)
+            // Копия внешнего id основного источника — для клиентов, читающих `externalId`.
+            if (sourceValue == WorkoutSource.HEALTH_CONNECT.name) {
+                Workouts.update({ Workouts.id eq workoutId }) {
+                    it[externalId] = links.firstOrNull { link -> link.source == sourceValue }?.externalId
+                }
+            }
+        }
         upsertDetails(workoutId, req)
         // Клиент без полей азимута (веб-редактор, старые версии приложения) их не трогает.
         if (azimuth != null && req.azimuthLegs != null) {
@@ -140,6 +162,16 @@ class DiaryWorkoutService {
 
         return Workouts.selectAll().where { Workouts.id eq workoutId }.single().toResponse()
     }
+
+    /**
+     * Связи Health Connect из запроса без повторов, пустых и слишком длинных id; `null` — поля нет (не трогать).
+     * Связи источников, которые ведёт сервер (тренировка-старт, облака), клиент прислать не может.
+     */
+    private fun clientLinksOf(req: WorkoutRequest): List<SourceLink>? = req.sourceLinks?.mapNotNull { dto ->
+        val source = RaceDiary.clientLinkSourceOf(dto.source) ?: return@mapNotNull null
+        val id = dto.externalId.trim().takeIf { it.isNotEmpty() && it.length <= WorkoutLinks.MAX_EXTERNAL_ID } ?: return@mapNotNull null
+        SourceLink(source.name, id)
+    }?.distinct()
 
     /**
      * Плановая для привязки: только своя и не удалённая, иначе `null` (ссылка не сохраняется).
@@ -363,6 +395,9 @@ class DiaryWorkoutService {
             rpe = this[Workouts.rpe],
             source = this[Workouts.workoutSource],
             externalId = this[Workouts.externalId],
+            sourceApp = this[Workouts.sourceApp],
+            sourceLinks = WorkoutLinks.linksOf(listOf(workoutId))[workoutId].orEmpty()
+                .map { WorkoutSourceLinkDto(source = it.source, externalId = it.externalId) },
             sourceCompetitionId = this[Workouts.sourceCompetitionId],
             laps = laps,
             isDeleted = this[Workouts.isDeleted],
@@ -415,5 +450,11 @@ class DiaryWorkoutService {
 
         /** Больше кругов не сохраняется (ультра с автокругом по 200 м — около тысячи). */
         const val MAX_LAPS = 2000
+
+        /** Длина колонки `workouts.source_app`. */
+        const val MAX_SOURCE_APP = 100
+
+        /** Источники связей, которые присылает клиент (`sourceLinks`). */
+        val CLIENT_LINK_SOURCES = setOf(WorkoutSource.HEALTH_CONNECT.name)
     }
 }

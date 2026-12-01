@@ -7,6 +7,7 @@ import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
 import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.WorkoutLaps
+import com.competra.data.database.entity.diary.WorkoutSourceLinks
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.data.requests.diary.WorkoutLapDto
 import com.competra.data.requests.diary.WorkoutRequest
@@ -35,7 +36,7 @@ class WorkoutLapsDbTest {
             driver = "org.h2.Driver"
         )
         transaction(database) {
-            SchemaUtils.create(TrainingCourses, PlannedSessions, Workouts, AzimuthLegResults, WorkoutLaps, RunDetails, BikeDetails, SkiDetails)
+            SchemaUtils.create(TrainingCourses, PlannedSessions, Workouts, AzimuthLegResults, WorkoutLaps, WorkoutSourceLinks, RunDetails, BikeDetails, SkiDetails)
         }
     }
 

@@ -78,11 +78,10 @@ class RaceTrackAttacher(
         scope.launch {
             runCatching {
                 val ids = ioTransaction {
-                    Workouts.select(Workouts.id)
-                        .where {
-                            (Workouts.workoutSource eq WorkoutSource.COMPETITION.name) and (Workouts.externalId inList participantIds) and
-                                Workouts.track.isNull() and (Workouts.isDeleted eq false)
-                        }
+                    val linked = WorkoutLinks.workoutIdsFor(WorkoutSource.COMPETITION.name, participantIds)
+                    if (linked.isEmpty()) emptyList()
+                    else Workouts.select(Workouts.id)
+                        .where { (Workouts.id inList linked) and Workouts.track.isNull() and (Workouts.isDeleted eq false) }
                         .map { it[Workouts.id] }
                 }
                 attach(ids)
@@ -97,7 +96,7 @@ class RaceTrackAttacher(
             workoutIds.mapNotNull { id ->
                 val workout = Workouts.selectAll().where { Workouts.id eq id }.singleOrNull() ?: return@mapNotNull null
                 if (workout[Workouts.track] != null || workout[Workouts.isDeleted]) return@mapNotNull null
-                val participantId = workout[Workouts.externalId] ?: return@mapNotNull null
+                val participantId = WorkoutLinks.externalIdOf(id, WorkoutSource.COMPETITION.name) ?: return@mapNotNull null
                 val startedAt = workout[Workouts.startedAt] ?: return@mapNotNull null
                 val participant = OrienteeringParticipants.selectAll()
                     .where { OrienteeringParticipants.id eq participantId }

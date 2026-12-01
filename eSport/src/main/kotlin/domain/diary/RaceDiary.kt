@@ -8,10 +8,11 @@ import java.time.ZoneId
 enum class RacePriority { A, B, C }
 
 /**
- * Откуда тренировка в дневнике (раздел 9.1): записана телефоном, введена вручную, импортирована из файла
- * или создана сервером из результатов соревнования. Позже — сервисы производителей.
+ * Откуда тренировка в дневнике (раздел 9.1): записана телефоном, введена вручную, импортирована из файла,
+ * создана сервером из результатов соревнования, получена с часов через Health Connect (телефон, спека
+ * `watch-sync.md`, этап И1) или из облака Polar (сервер, этап И2). Позже — другие производители.
  */
-enum class WorkoutSource { APP, MANUAL, FILE, COMPETITION }
+enum class WorkoutSource { APP, MANUAL, FILE, COMPETITION, HEALTH_CONNECT, POLAR }
 
 /** Статусы результата соревнования (`orienteering_results.status`). */
 object RaceResultStatus {
@@ -65,9 +66,19 @@ object RaceDiary {
     /** Приоритет старта; незнакомое значение — не задан. */
     fun racePriorityOf(value: String?): RacePriority? = RacePriority.entries.firstOrNull { it.name == value }
 
-    /** Источник тренировки от клиента: COMPETITION ставит только сервер, незнакомое — не задан. */
+    /** Источники, которые ставит только сервер: тренировки-старты (3в) и облака производителей (И2). */
+    val SERVER_SOURCES: Set<WorkoutSource> = setOf(WorkoutSource.COMPETITION, WorkoutSource.POLAR)
+
+    /** Источник тренировки от клиента: COMPETITION и POLAR ставит только сервер, незнакомое — не задан. */
     fun clientSourceOf(value: String?): WorkoutSource? =
-        WorkoutSource.entries.firstOrNull { it.name == value }?.takeIf { it != WorkoutSource.COMPETITION }
+        WorkoutSource.entries.firstOrNull { it.name == value }?.takeIf { it !in SERVER_SOURCES }
+
+    /**
+     * Источник внешнего id, который клиент может прислать в `sourceLinks` (`watch-sync.md`, раздел 10.2): только
+     * Health Connect — id записи выдаёт телефон. Связи тренировок-стартов и облаков ведёт сервер.
+     */
+    fun clientLinkSourceOf(value: String?): WorkoutSource? =
+        WorkoutSource.entries.firstOrNull { it.name == value }?.takeIf { it == WorkoutSource.HEALTH_CONNECT }
 
     /** Пояс соревнования; неверный — UTC. */
     fun zoneOf(timeZoneId: String?): ZoneId = runCatching { ZoneId.of(timeZoneId ?: "UTC") }.getOrDefault(ZoneId.of("UTC"))

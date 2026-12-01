@@ -41,10 +41,18 @@ data class WorkoutRequest(
     /** Субъективная тяжесть 1–10; вне шкалы — не поставлена. */
     @SerializedName("rpe") val rpe: Int? = null,
     /**
-     * Откуда тренировка: APP / MANUAL / FILE (`WorkoutSource`); `null` — не менять. COMPETITION, `externalId` и
-     * `sourceCompetitionId` ставит только сервер (тренировки-старты, этап 3в).
+     * Откуда тренировка: APP / MANUAL / FILE / HEALTH_CONNECT (`WorkoutSource`); `null` — не менять. COMPETITION,
+     * POLAR, `externalId` и `sourceCompetitionId` ставит только сервер (тренировки-старты 3в, облака И2).
      */
     @SerializedName("source") val source: String? = null,
+    /** Кто записал тренировку у источника («Garmin Connect», «Polar Flow»), до 100 символов; `null` — не менять. */
+    @SerializedName("sourceApp") val sourceApp: String? = null,
+    /**
+     * Внешние id Health Connect (`[{source: HEALTH_CONNECT, externalId}]`) — заменяют связи Health Connect тренировки
+     * целиком; `null` (поля нет) — не трогать. Другие источники в списке игнорируются. Если такой id уже связан с другой
+     * тренировкой пользователя, запрос без `workoutId` обновляет её (а удалённую не восстанавливает — ответ надгробием).
+     */
+    @SerializedName("sourceLinks") val sourceLinks: List<WorkoutSourceLinkDto>? = null,
     /** Круги тренировки — заменяют сохранённые целиком; `null` (поля нет) — круги не трогаются. */
     @SerializedName("laps") val laps: List<WorkoutLapDto>? = null,
     @SerializedName("runDetails") val runDetails: RunDetailsRequest? = null,

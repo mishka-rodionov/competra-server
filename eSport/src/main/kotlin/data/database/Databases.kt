@@ -34,6 +34,8 @@ import com.competra.data.database.entity.rating.RatingGroups
 import com.competra.data.database.entity.rating.RatingSeries
 import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.WorkoutLaps
+import com.competra.data.database.entity.diary.WorkoutSourceLinks
+import com.competra.data.database.entity.diary.DeviceConnections
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.RunDetails
 import com.competra.data.database.entity.diary.SkiDetails
@@ -136,6 +138,8 @@ fun Application.configureDatabases() {
             Workouts,
             AzimuthLegResults,
             WorkoutLaps,
+            WorkoutSourceLinks,
+            DeviceConnections,
             RunDetails,
             BikeDetails,
             SkiDetails,
@@ -182,6 +186,8 @@ fun Application.configureDatabases() {
         // Колонки этапа 3 дневника — ДО любых selectAll по workouts / planned_sessions / competitions: Exposed
         // перечисляет все колонки таблицы, и запрос к таблице без них падает (так 30.11.2026 не стартовал прод).
         DiaryStage3Schema.addColumns(this)
+        // Синхронизация с часов (watch-sync.md, И1): source_app, согласие, перенос внешних id в workout_source_links.
+        DeviceSyncSchema.apply(this)
         // Старые PLANNED-тренировки → плановые; идемпотентно (переведённые мягко удаляются).
         PlannedWorkoutsMigration.migrate()
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")
@@ -768,8 +774,10 @@ fun Application.configureDatabases() {
                 transaction {
                     RefreshTokens.deleteWhere { RefreshTokens.userId eq userId }
                     DeviceTokens.deleteWhere { DeviceTokens.userId eq userId }
-                    // RunDetails/BikeDetails/SkiDetails удаляются каскадно на уровне БД (FK ON DELETE CASCADE).
+                    // RunDetails/BikeDetails/SkiDetails и workout_source_links удаляются каскадно на уровне БД (FK ON DELETE CASCADE).
                     Workouts.deleteWhere { Workouts.userId eq userId }
+                    // Подключения часов и сервисов (watch-sync.md, разделы 7.3 и 8) — вместе с аккаунтом.
+                    DeviceConnections.deleteWhere { DeviceConnections.userId eq userId }
                     // TeamMembers удаляются каскадно на уровне БД (FK на club_member_id ON DELETE CASCADE).
                     ClubMembers.deleteWhere { ClubMembers.userId eq userId }
                     ClubJoinRequests.deleteWhere { ClubJoinRequests.userId eq userId }

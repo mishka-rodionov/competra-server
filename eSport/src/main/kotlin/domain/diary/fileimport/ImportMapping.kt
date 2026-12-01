@@ -4,7 +4,7 @@ package com.competra.domain.diary.fileimport
 /**
  * Вид спорта и производитель из файла (спека, раздел 6.4): running / trail_running → бег, cycling → велосипед,
  * cross_country_skiing → лыжи, orienteering → ориентирование, training / strength_training → «Сила / ОФП»,
- * остальное — выбирает пользователь.
+ * walking / hiking → «Ходьба / поход», остальное — выбирает пользователь.
  */
 internal object ImportMapping {
 
@@ -44,6 +44,7 @@ internal object ImportMapping {
             "cycling", "biking" -> SportType.CYCLING
             "cross_country_skiing" -> SportType.SKIING
             "training", "strength_training" -> SportType.STRENGTH
+            "walking", "hiking" -> SportType.WALKING_HIKING
             else -> null
         }
     }

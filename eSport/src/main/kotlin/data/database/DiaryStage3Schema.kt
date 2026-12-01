@@ -23,7 +23,8 @@ object DiaryStage3Schema {
         "ALTER TABLE workouts ADD COLUMN IF NOT EXISTS source_competition_id VARCHAR(36)",
         "ALTER TABLE workouts ADD COLUMN IF NOT EXISTS external_note VARCHAR(300)",
         "ALTER TABLE workouts ADD COLUMN IF NOT EXISTS is_auto_created BOOLEAN NOT NULL DEFAULT FALSE",
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workouts_external ON workouts (user_id, source, external_id)",
+        // Индекс uq_workouts_external (user_id, source, external_id) убран: внешние id переехали в
+        // workout_source_links (`watch-sync.md`, раздел 10.1, DeviceSyncSchema).
         "ALTER TABLE competitions ADD COLUMN IF NOT EXISTS race_workouts_since BIGINT",
         // 3г — пропуск с причиной
         "ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS skip_reason VARCHAR(20)",

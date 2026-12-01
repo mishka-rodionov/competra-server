@@ -44,10 +44,17 @@ object Workouts : Table("workouts") {
     val rpe = integer("rpe").nullable().check("chk_workouts_rpe") { (it greaterEq 1) and (it lessEq 10) }
     /** Мягкое удаление: надгробие отдаётся в `GET ?includeDeleted=true`, чтобы телефон убрал тренировку. */
     val isDeleted = bool("is_deleted").default(false)
-    /** APP / MANUAL / FILE / COMPETITION (`WorkoutSource`); `null` — тренировка до этапа 3в. */
+    /**
+     * APP / MANUAL / FILE / COMPETITION / HEALTH_CONNECT / POLAR (`WorkoutSource`); `null` — тренировка до этапа 3в.
+     */
     val workoutSource = varchar("source", 20).nullable()
-    /** Внешний id: у тренировки-старта — id участника соревнования. Для дублей и обновлений из результатов. */
+    /**
+     * Внешний id основного источника — копия для совместимости API (`externalId`): у тренировки-старта — id участника
+     * соревнования. Поиск по внешним id и их уникальность — в [WorkoutSourceLinks] (`watch-sync.md`, раздел 10.1).
+     */
     val externalId = varchar("external_id", 100).nullable()
+    /** Кто записал тренировку у источника: «Garmin Connect», «Polar Flow», «Samsung Health»; для облаков — модель часов. */
+    val sourceApp = varchar("source_app", 100).nullable()
     /** Соревнование тренировки-старта. */
     val sourceCompetitionId = varchar("source_competition_id", 36).nullable()
     /** Строка результата, которую сервер записал в заметку последней, — её заменяет следующая синхронизация. */
@@ -57,10 +64,25 @@ object Workouts : Table("workouts") {
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/**
+ * Все внешние id тренировки (`watch-sync.md`, разделы 6 и 10.1): тренировка-старт (`COMPETITION` — id участника),
+ * записи Health Connect (`HEALTH_CONNECT` — `metadata.id`), позже облака производителей. У объединённой тренировки —
+ * несколько связей. Ключ `(user_id, source, external_id)` — не больше одной тренировки на внешний id; связь удалённой
+ * тренировки остаётся (надгробие), поэтому та же запись не импортируется снова.
+ */
+object WorkoutSourceLinks : Table("workout_source_links") {
+    val workoutId = long("workout_id").references(Workouts.id, onDelete = ReferenceOption.CASCADE)
+    val userId = varchar("user_id", 200)
+    val linkSource = varchar("source", 20)
+    val externalId = varchar("external_id", 100)
+    val createdAt = long("created_at").default(0L)
+
+    override val primaryKey = PrimaryKey(userId, linkSource, externalId)
 
     init {
-        // Не больше одной тренировки на внешний id; у тренировок без externalId (NULL) конфликта нет.
-        uniqueIndex("uq_workouts_external", userId, workoutSource, externalId)
+        index("idx_workout_source_links_workout", false, workoutId)
     }
 }
 

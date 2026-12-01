@@ -5,6 +5,7 @@ import com.competra.data.database.entity.OrienteeringCompetitions
 import com.competra.data.database.entity.OrienteeringParticipants
 import com.competra.data.database.entity.OrienteeringResults
 import com.competra.data.database.entity.diary.PlannedSessions
+import com.competra.data.database.entity.diary.WorkoutSourceLinks
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.domain.diary.RaceDiary
 import com.competra.domain.diary.WorkoutSource
@@ -34,7 +35,8 @@ import kotlin.math.abs
  * - Задним числом не создаёт: только у соревнований с [Competitions.raceWorkoutsSince] (результаты
  *   опубликованы после выхода фичи) и пока результаты опубликованы.
  * - Не дублирует: тренировку телефона, пересекающуюся со стартом, дополняет результатом.
- * - Удалённую спортсменом (надгробие по `externalId`) не восстанавливает, DNS тренировку не получает.
+ * - Удалённую спортсменом (надгробие: связь `COMPETITION` → id участника в [WorkoutSourceLinks] остаётся) не
+ *   восстанавливает, DNS тренировку не получает.
  * - Повторная синхронизация меняет только результатные поля: RPE, тип, привязку и текст спортсмена не трогает.
  *
  * Функции вызываются внутри открытой транзакции и возвращают id тренировок без трека — им
@@ -102,12 +104,8 @@ internal object DiaryRaceWorkouts {
         val comp = Competitions.selectAll().where { Competitions.id eq competitionId }.single()
         val orient = OrienteeringCompetitions.selectAll().where { OrienteeringCompetitions.id eq competitionId }.singleOrNull()
         val entry = RaceResults.entryOf(participant)
-        val existing = Workouts.selectAll()
-            .where {
-                (Workouts.userId eq userId) and (Workouts.workoutSource eq WorkoutSource.COMPETITION.name) and
-                    (Workouts.externalId eq participantId)
-            }
-            .singleOrNull()
+        val existing = WorkoutLinks.linkedWorkoutId(userId, WorkoutSource.COMPETITION.name, participantId)
+            ?.let { id -> Workouts.selectAll().where { Workouts.id eq id }.singleOrNull() }
         // Удалённую спортсменом не восстанавливаем.
         if (existing != null && existing[Workouts.isDeleted]) return null
         if (existing == null && !RaceDiary.earnsWorkout(entry.summary.status)) return null
@@ -155,6 +153,8 @@ internal object DiaryRaceWorkouts {
                 it[plannedSessionId] = planId
                 it[updatedAt] = now
             }
+            // Связи тренировки (например, Health Connect у тренировки с часов) остаются, добавляется связь старта.
+            WorkoutLinks.attach(candidate[Workouts.id], userId, WorkoutSource.COMPETITION.name, participantId, now)
             if (planId != null) moveLink(userId, planId, candidate[Workouts.id], now)
             return candidate[Workouts.id].takeIf { candidate[Workouts.track] == null }
         }
@@ -177,6 +177,7 @@ internal object DiaryRaceWorkouts {
             it[isAutoCreated] = true
             it[updatedAt] = now
         } get Workouts.id
+        WorkoutLinks.attach(workoutId, userId, WorkoutSource.COMPETITION.name, participantId, now)
         if (plan != null) moveLink(userId, plan, workoutId, now)
         return workoutId
     }
@@ -201,19 +202,32 @@ internal object DiaryRaceWorkouts {
         return planId.takeIf { !taken }
     }
 
-    /** Выполненная тренировка ориентирования пользователя, пересекающаяся со стартом, — ближайшая по времени начала. */
-    private fun mergeCandidate(userId: String, startMs: Long, duration: Int?): ResultRow? =
-        Workouts.selectAll()
+    /**
+     * Выполненная тренировка ориентирования пользователя, пересекающаяся со стартом, — ближайшая по времени начала.
+     * Уже ставшая стартом (есть связь `COMPETITION`) не подходит; тренировка с часов (связь Health Connect) — подходит.
+     */
+    private fun mergeCandidate(userId: String, startMs: Long, duration: Int?): ResultRow? {
+        val rows = Workouts.selectAll()
             .where {
                 (Workouts.userId eq userId) and (Workouts.sportType eq SPORT_ORIENTEERING) and
                     (Workouts.status eq STATUS_COMPLETED) and (Workouts.isDeleted eq false) and
-                    Workouts.startedAt.isNotNull() and Workouts.externalId.isNull() and
+                    Workouts.startedAt.isNotNull() and
                     (Workouts.startedAt greaterEq (startMs - DAY_MS)) and (Workouts.startedAt lessEq (startMs + DAY_MS))
             }
             .filter { row ->
                 RaceDiary.overlapsRace(row[Workouts.startedAt]!!, row[Workouts.durationSeconds], startMs, duration)
             }
+        if (rows.isEmpty()) return null
+        val races = WorkoutSourceLinks.select(WorkoutSourceLinks.workoutId)
+            .where {
+                (WorkoutSourceLinks.workoutId inList rows.map { it[Workouts.id] }) and
+                    (WorkoutSourceLinks.linkSource eq WorkoutSource.COMPETITION.name)
+            }
+            .map { it[WorkoutSourceLinks.workoutId] }
+            .toSet()
+        return rows.filter { it[Workouts.id] !in races && it[Workouts.workoutSource] != WorkoutSource.COMPETITION.name }
             .minByOrNull { abs(it[Workouts.startedAt]!! - startMs) }
+    }
 
     private fun moveLink(userId: String, planId: Long, workoutId: Long, now: Long) {
         Workouts.update({ (Workouts.userId eq userId) and (Workouts.plannedSessionId eq planId) and (Workouts.id neq workoutId) }) {

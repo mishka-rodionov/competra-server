@@ -2,7 +2,7 @@ package com.competra.domain.diary.fileimport
 
 
 /** Вид спорта дневника (как `SportType` клиентов); в API — имя. */
-enum class SportType { RUNNING, CYCLING, SKIING, ORIENTEERING, STRENGTH }
+enum class SportType { RUNNING, CYCLING, SKIING, ORIENTEERING, STRENGTH, WALKING_HIKING, OTHER }
 
 /**
  * Круг тренировки (таблица `workout_laps`, как `WorkoutLap` на телефоне): секунды от начала тренировки, дистанция,

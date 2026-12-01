@@ -34,7 +34,9 @@
 | POST | `/api/refresh_token` | `RefreshRequest` | Обновление access-токена по refresh-токену |
 | GET 🔒 | `/api/user/profile` | — | Профиль текущего пользователя |
 | PATCH 🔒 | `/api/user/profile` | `UserProfileRequest` | Обновить профиль. Смена имени/фамилии переносится в регистрации пользователя на ещё не стартовавшие соревнования, если ФИО участника совпадает со старым ФИО профиля |
-| DELETE 🔒 | `/api/user/me` | — | Удалить аккаунт (участники обезличиваются, результаты сохраняются) |
+| DELETE 🔒 | `/api/user/me` | — | Удалить аккаунт (участники обезличиваются, результаты сохраняются; тренировки и подключения часов удаляются) |
+| POST 🔒 | `/api/user/device-sync-consent` | — | Согласие на получение данных с часов и сервисов (`users.device_sync_consent_at`, `watch-sync.md`, раздел 8). Ответ — `{consentAt}`; повторный вызов время первого согласия не меняет. `data/routing/DeviceConnectionRouting.kt` |
+| DELETE 🔒 | `/api/user/device-sync-consent` | — | Отозвать согласие: все подключения часов и сервисов удаляются, полученные тренировки остаются |
 
 Профиль (`UserResponse`, snake_case) — только в ответах владельцу аккаунта (`verify_code`, `refresh_token`,
 `GET`/`PATCH /user/profile`). Поля пульса: `max_heart_rate`, `resting_heart_rate` (`Int?`, уд/мин) — для
@@ -195,11 +197,14 @@
 | GET | `/api/diary/plan-templates` | — | Шаблоны пользователя, **включая удалённые** |
 | DELETE | `/api/diary/plan-templates/{id}` | — | Мягкое удаление |
 | GET | `/api/diary/race-results` | `from`, `to` (`YYYY-MM-DD`, опц.) | Результаты пользователя на соревнованиях Competra с опубликованными результатами (`RaceResultResponse`: `competitionId`, `competitionTitle`, `date`, `participantId`, `groupName`, `status`, `rank`, `rankedCount`, `timeSeconds`, `gapSeconds`, `totalScore`, `resultLine`, `resultUrl`). Только свои. Неверный формат — 400 |
+| GET | `/api/diary/connections` | — | «Часы и сервисы» (`watch-sync.md` в competra-android, этап И1): `DeviceConnectionsResponse { consentAt, connections }` — время согласия на данные с часов (`null` — нет) и подключения `{provider, status, lastSyncAt, lastError, deviceLabel, skippedCount, connectedAt, updatedAt}`. Без токенов |
+| PUT | `/api/diary/connections/health-connect` | `HealthConnectStateRequest` | Телефон сообщает состояние Health Connect — для показа в вебе: `status` (`ACTIVE` / `ERROR`, иное — `ACTIVE`), `lastSyncAt` (Unix ms; будущее — обрезается до «сейчас», `null` — прошлое значение остаётся), `lastError` (код `NO_PERMISSION` / `ROUTE_CONSENT` / `NETWORK` / `PARSE_ERROR`, текст не сохраняется), `deviceLabel` (модель телефона, до 100 символов), `skippedCount`. Первое сообщение создаёт подключение. Без согласия — 403 `CONSENT_REQUIRED` |
+| DELETE | `/api/diary/connections/{provider}` | `health-connect` / `polar` | Отключить канал; полученные тренировки остаются. Незнакомый провайдер — 404 |
 | POST | `/api/diary/import` | multipart, поле `file` (до 20 МБ) | Разбор файла тренировки FIT / GPX / TCX → `WorkoutImportResponse` (черновики), **ничего не сохраняет** — веб показывает экран проверки и сохраняет обычным `POST /diary/workouts`. Ошибка разбора — 422, код в `errors[0].message`: `UNSUPPORTED_FORMAT` / `CORRUPTED` / `NO_TIME` (маршрут без времени) / `NO_ACTIVITY`; больше 20 МБ — 413 `FILE_TOO_LARGE`; без файла — 400 |
 
 `WorkoutRequest` / `WorkoutResponse` (camelCase): `workoutId`/`id`, `sportType` (`RUNNING` / `CYCLING` / `SKIING` /
-`ORIENTEERING` / `STRENGTH` — «Сила / ОФП», без трека и дистанции; сервер значение не проверяет, клиенты
-незнакомые виды пропускают), `status` (`COMPLETED` / `IN_PROGRESS`; `PLANNED` — устаревший, такие тренировки
+`ORIENTEERING` / `STRENGTH` — «Сила / ОФП», без трека и дистанции / `WALKING_HIKING` — «Ходьба / поход» / `OTHER` —
+«Другое»: плавание, йога и прочее с часов; сервер значение не проверяет, клиенты незнакомые виды пропускают), `status` (`COMPLETED` / `IN_PROGRESS`; `PLANNED` — устаревший, такие тренировки
 сервер при старте переводит в плановые, см. ниже), `scheduledDate`, `startedAt`,
 `durationSeconds`, `distanceMeters`, `elevationGainMeters`, `notes`, `trackEncoded`, `runDetails`/`bikeDetails`/`skiDetails`,
 в ответе — `updatedAt`. Пульс (BLE-пульсометр, только владелец):
@@ -263,6 +268,25 @@
   4б), `isManual` (круг кнопкой). Отрицательный `lapIndex`, конец раньше начала и повтор номера отбрасываются, не
   больше 2000 кругов. У удалённой тренировки круги стираются вместе с треком и пульсом;
 - импортированная тренировка — `source = FILE` (у тренировки-старта при замене трека из файла остаётся `COMPETITION`).
+
+Синхронизация с часов (`docs/specs/watch-sync.md` в competra-android, этап И1 — Health Connect):
+
+- `source` — ещё `HEALTH_CONNECT` (тренировка с часов, прочитанная телефоном из Health Connect) и `POLAR` (облако Polar,
+  этап И2; ставит только сервер, как `COMPETITION`);
+- `sourceApp: String?` — кто записал тренировку у источника: «Garmin Connect», «Polar Flow», «Samsung Health» (до 100
+  символов); `null` в запросе — не менять;
+- `sourceLinks: [{source, externalId}]` — все внешние id тренировки (таблица `workout_source_links`, ключ
+  `(user_id, source, external_id)` — одна тренировка на внешний id). В ответе — все связи, в том числе `COMPETITION` → id
+  участника у тренировки-старта. В запросе клиент шлёт только `HEALTH_CONNECT` (id записи Health Connect,
+  `metadata.id`): список заменяет связи Health Connect тренировки целиком, связи других источников из запроса
+  игнорируются, `null` / нет поля — не трогать. Id, уже связанный с другой тренировкой, переходит к этой (объединение на
+  телефоне). Запрос **без** `workoutId` с уже известным id обновляет найденную тренировку, а удалённую не восстанавливает
+  — в ответе надгробие (так удалённая спортсменом тренировка с часов не появляется снова);
+- `externalId` в ответе — копия связи основного источника (`COMPETITION` — id участника, `HEALTH_CONNECT` — id записи).
+  Поиск и уникальность внешних id — только по `workout_source_links`; при старте сервера существующие `external_id`
+  переносятся туда (идемпотентно), прежний уникальный индекс `uq_workouts_external` удаляется;
+- тренировка ориентирования с часов, пересекающаяся со стартом, становится тренировкой-стартом, как тренировка телефона:
+  источник — `COMPETITION`, связь Health Connect остаётся.
 
 `WorkoutImportResponse` (`POST /api/diary/import`): `format` (`FIT` / `GPX` / `TCX`) и `workouts` — черновики по сессиям
 файла (мультиспорт FIT — по тренировке на сессию, переходы T1/T2 пропускаются), по времени начала. Черновик

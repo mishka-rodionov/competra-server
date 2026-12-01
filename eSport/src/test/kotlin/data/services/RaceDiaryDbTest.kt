@@ -10,6 +10,7 @@ import com.competra.data.database.entity.ParticipantGroups
 import com.competra.data.database.entity.SplitTimes
 import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.WorkoutLaps
+import com.competra.data.database.entity.diary.WorkoutSourceLinks
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.PlannedSessions
 import com.competra.data.database.entity.diary.RunDetails
@@ -18,6 +19,7 @@ import com.competra.data.database.entity.diary.TrainingCourses
 import com.competra.data.database.entity.diary.Workouts
 import com.competra.data.requests.diary.PlannedSessionRequest
 import com.competra.data.requests.diary.WorkoutRequest
+import com.competra.data.requests.diary.WorkoutSourceLinkDto
 import com.competra.data.requests.orienteering.RegisterParticipantRequest
 import com.competra.tracking.TrackCodec
 import com.competra.tracking.TrackPoint
@@ -67,7 +69,7 @@ class RaceDiaryDbTest {
             SchemaUtils.create(
                 UserService.Users, Competitions, OrienteeringCompetitions, Distances, ParticipantGroups,
                 OrienteeringParticipants, OrienteeringResults, SplitTimes, TrainingCourses, PlannedSessions, Workouts,
-                AzimuthLegResults, WorkoutLaps, RunDetails, BikeDetails, SkiDetails
+                AzimuthLegResults, WorkoutLaps, WorkoutSourceLinks, RunDetails, BikeDetails, SkiDetails
             )
             insertCompetition(competitionId, raceStartMs, null)
             val distanceId = Distances.insert {
@@ -332,6 +334,41 @@ class RaceDiaryDbTest {
         assertEquals(phoneTrack, workout[Workouts.track])
         assertEquals("1 место из 1 · 42:15 · М21\nЗаписал телефоном", workout[Workouts.notes])
         assertEquals(1, transaction(database) { Workouts.selectAll().count() })
+    }
+
+    @Test
+    fun `a watch workout from Health Connect becomes the race workout and keeps its link`() {
+        val participantId = addParticipant(user)
+        val service = DiaryWorkoutService()
+        val watchTrack = TrackCodec.encode(raceStartMs, listOf(TrackPoint(raceStartMs, 52.3, 104.3)))
+        fun watchRequest(id: Long?) = WorkoutRequest(
+            workoutId = id, sportType = "ORIENTEERING", status = "COMPLETED", scheduledDate = null,
+            startedAt = raceStartMs - 5 * 60_000L, durationSeconds = 2900, distanceMeters = 6100, elevationGainMeters = null,
+            notes = null, trackEncoded = watchTrack, source = "HEALTH_CONNECT", sourceApp = "Polar Flow",
+            sourceLinks = listOf(WorkoutSourceLinkDto("HEALTH_CONNECT", "hc-1"))
+        )
+        val watch = runBlocking { service.upsertAll(user, listOf(watchRequest(null))).single() }
+        setResult(participantId, "FINISHED", 2535, 1)
+
+        assertTrue(publish().isEmpty(), "трек с часов есть — онлайн-трек не нужен")
+        val race = runBlocking { service.getByUser(user).single() }
+        assertEquals(watch.id, race.id)
+        assertEquals("COMPETITION", race.source)
+        assertEquals(participantId, race.externalId)
+        assertEquals("Polar Flow", race.sourceApp)
+        assertEquals(
+            listOf("COMPETITION" to participantId, "HEALTH_CONNECT" to "hc-1"),
+            race.sourceLinks.map { it.source to it.externalId }
+        )
+
+        // Телефон прислал ту же запись Health Connect ещё раз без id (переустановка) — та же тренировка, старт остаётся.
+        val again = runBlocking { service.upsertAll(user, listOf(watchRequest(null))).single() }
+        assertEquals(watch.id, again.id)
+        assertEquals("COMPETITION", again.source)
+        assertEquals(1, runBlocking { service.getByUser(user).size })
+        // Повторная публикация находит старт по связи, а не создаёт новый.
+        publish()
+        assertEquals(1, runBlocking { service.getByUser(user).size })
     }
 
     @Test

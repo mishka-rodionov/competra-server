@@ -3,6 +3,7 @@ package com.competra.data.services
 import com.competra.data.database.PlannedWorkoutsMigration
 import com.competra.data.database.entity.diary.AzimuthLegResults
 import com.competra.data.database.entity.diary.WorkoutLaps
+import com.competra.data.database.entity.diary.WorkoutSourceLinks
 import com.competra.data.database.entity.diary.BikeDetails
 import com.competra.data.database.entity.diary.PlannedSessions
 import com.competra.data.database.entity.diary.RunDetails
@@ -45,7 +46,7 @@ class PlannedSessionsDbTest {
             driver = "org.h2.Driver"
         )
         transaction(database) {
-            SchemaUtils.create(TrainingCourses, PlannedSessions, Workouts, AzimuthLegResults, WorkoutLaps, RunDetails, BikeDetails, SkiDetails)
+            SchemaUtils.create(TrainingCourses, PlannedSessions, Workouts, AzimuthLegResults, WorkoutLaps, WorkoutSourceLinks, RunDetails, BikeDetails, SkiDetails)
         }
     }
 

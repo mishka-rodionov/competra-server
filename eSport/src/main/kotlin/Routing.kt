@@ -8,6 +8,8 @@ import com.competra.data.routing.clubsPublicRoutes
 import com.competra.data.routing.clubsRoutes
 import com.competra.data.routing.deviceRoutes
 import com.competra.data.routing.diaryRoutes
+import com.competra.data.routing.deviceConnectionRoutes
+import com.competra.data.services.DeviceConnectionService
 import com.competra.data.routing.orienteeringPublicRoutes
 import com.competra.data.routing.orienteeringRoutes
 import com.competra.data.routing.participantLinkRoutes
@@ -148,6 +150,7 @@ fun Application.configureRouting() {
                 orienteeringRoutes(competitionService, groupService, participantService, resultService, distanceService, organizerService)
                 deviceRoutes(deviceTokenService, fcmService)
                 diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService, RaceResultService(), SeasonService(), PlanTemplateService())
+                deviceConnectionRoutes(DeviceConnectionService())
                 clubsRoutes(clubService, clubMemberService, clubJoinRequestService)
                 teamsRoutes(teamService, teamMemberService)
                 ratingRoutes(ratingService, participantLinkRequestService)
