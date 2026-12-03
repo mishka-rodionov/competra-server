@@ -38,6 +38,8 @@ data class WorkoutResponse(
     @SerializedName("sourceLinks") val sourceLinks: List<WorkoutSourceLinkDto> = emptyList(),
     /** Соревнование тренировки-старта — ссылка «Результаты соревнования». */
     @SerializedName("sourceCompetitionId") val sourceCompetitionId: String? = null,
+    /** Время по зонам, введённое вручную: пять секунд Z1..Z5; `null` — не введены. */
+    @SerializedName("manualZoneSeconds") val manualZoneSeconds: List<Int>? = null,
     /** Круги тренировки по порядку (`workout_laps`). */
     @SerializedName("laps") val laps: List<WorkoutLapDto> = emptyList(),
     /** Надгробие удалённой тренировки — только в `GET /diary/workouts?includeDeleted=true` и в ответе upsert. */

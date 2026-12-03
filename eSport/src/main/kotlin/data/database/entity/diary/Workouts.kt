@@ -61,6 +61,11 @@ object Workouts : Table("workouts") {
     val externalNote = varchar("external_note", 300).nullable()
     /** Тренировку-старт создал сервер (а не дописал в тренировку телефона): только у таких он правит время и дистанцию. */
     val isAutoCreated = bool("is_auto_created").default(false)
+    /**
+     * Время по зонам, введённое вручную (этап 4е): JSON из пяти целых секунд Z1..Z5 `[0,1800,600,0,0]`; `null` — не
+     * введены. Учитывается клиентом только у тренировки без пульса ([hrTrack]).
+     */
+    val manualZoneSeconds = text("manual_zone_seconds").nullable()
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)

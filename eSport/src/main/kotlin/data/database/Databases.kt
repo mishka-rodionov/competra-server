@@ -188,6 +188,8 @@ fun Application.configureDatabases() {
         DiaryStage3Schema.addColumns(this)
         // Синхронизация с часов (watch-sync.md, И1): source_app, согласие, перенос внешних id в workout_source_links.
         DeviceSyncSchema.apply(this)
+        // Этап 4 дневника: ручные зоны тренировки (4е).
+        DiaryStage4Schema.apply(this)
         // Старые PLANNED-тренировки → плановые; идемпотентно (переведённые мягко удаляются).
         PlannedWorkoutsMigration.migrate()
         exec("ALTER TABLE participant_groups ALTER COLUMN distance_id TYPE BIGINT USING distance_id::BIGINT")

@@ -53,6 +53,11 @@ data class WorkoutRequest(
      * тренировкой пользователя, запрос без `workoutId` обновляет её (а удалённую не восстанавливает — ответ надгробием).
      */
     @SerializedName("sourceLinks") val sourceLinks: List<WorkoutSourceLinkDto>? = null,
+    /**
+     * Время по зонам, введённое вручную (этап 4е): пять секунд Z1..Z5. Не пять значений или есть отрицательное —
+     * сохраняется `null`; `null` (поля нет) — тоже `null`: поле заменяется, как остальные поля тренировки.
+     */
+    @SerializedName("manualZoneSeconds") val manualZoneSeconds: List<Int>? = null,
     /** Круги тренировки — заменяют сохранённые целиком; `null` (поля нет) — круги не трогаются. */
     @SerializedName("laps") val laps: List<WorkoutLapDto>? = null,
     @SerializedName("runDetails") val runDetails: RunDetailsRequest? = null,

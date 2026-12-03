@@ -18,6 +18,7 @@ import com.competra.data.response.diary.SkiDetailsResponse
 import com.competra.data.response.diary.WorkoutResponse
 import com.competra.domain.diary.AzimuthTraining
 import com.competra.domain.diary.HeartRateCodec
+import com.competra.domain.diary.ManualZones
 import com.competra.domain.diary.PlannedSessions as PlanRules
 import com.competra.domain.diary.TrainingKind
 import com.competra.domain.diary.RaceDiary
@@ -70,6 +71,7 @@ class DiaryWorkoutService {
         val plannedSession = plannedSessionIdOf(userId, req.plannedSessionId)
         val type = PlanRules.workoutTypeOf(req.workoutType)?.name
         val rpeValue = PlanRules.rpeOf(req.rpe)
+        val manualZones = ManualZones.toJson(req.manualZoneSeconds)
         // Тренировка-старт: источник и строку результата ведёт сервер — правка с клиента их не снимает.
         val isRace = existing?.get(Workouts.workoutSource) == WorkoutSource.COMPETITION.name
         val sourceValue = if (isRace) WorkoutSource.COMPETITION.name
@@ -106,6 +108,7 @@ class DiaryWorkoutService {
                 it[plannedSessionId] = plannedSession
                 it[workoutType] = type
                 it[rpe] = rpeValue
+                it[manualZoneSeconds] = manualZones
                 it[updatedAt] = now
             }
             existing[Workouts.id]
@@ -136,6 +139,7 @@ class DiaryWorkoutService {
                 it[plannedSessionId] = plannedSession
                 it[workoutType] = type
                 it[rpe] = rpeValue
+                it[manualZoneSeconds] = manualZones
                 it[updatedAt] = now
             } get Workouts.id
         }
@@ -399,6 +403,7 @@ class DiaryWorkoutService {
             sourceLinks = WorkoutLinks.linksOf(listOf(workoutId))[workoutId].orEmpty()
                 .map { WorkoutSourceLinkDto(source = it.source, externalId = it.externalId) },
             sourceCompetitionId = this[Workouts.sourceCompetitionId],
+            manualZoneSeconds = ManualZones.fromJson(this[Workouts.manualZoneSeconds]),
             laps = laps,
             isDeleted = this[Workouts.isDeleted],
             runDetails = run?.let { RunDetailsResponse(cadenceSpm = it[RunDetails.cadenceSpm]) },
