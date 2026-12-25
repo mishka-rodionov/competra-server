@@ -58,6 +58,27 @@ object OrienteeringCompetitions : Table("orienteering_competitions") {
     /** Минимальный зазор между стартами одной дистанции в интервалах (только для DISTANCE). */
     val drawGap = integer("draw_gap").nullable()
 
+    /**
+     * [com.competra.domain.orienteering.CompetitionDiscipline]: CLASSIC / LABYRINTH. Решает только
+     * интерфейс и пресеты; наличие заходов — по таблице [CompetitionRuns].
+     */
+    val discipline = varchar("discipline", 20).default("CLASSIC")
+
+    /** [com.competra.domain.orienteering.RunsAggregation] — как складывается итог по заходам (SUM). */
+    val runsAggregation = varchar("runs_aggregation", 20).default("SUM")
+
+    /** [com.competra.domain.orienteering.MispunchPolicy]: DISQUALIFY / PENALTY — что делать с ошибкой в отметке. */
+    val mispunchPolicy = varchar("mispunch_policy", 20).default("DISQUALIFY")
+
+    /** Штраф в секундах за каждую ошибку при [mispunchPolicy] = PENALTY; null — не задан. */
+    val mispunchPenaltySeconds = integer("mispunch_penalty_seconds").nullable()
+
+    /**
+     * Переиспользование чипов (docs/specs/chip-reuse.md): чип привязывается к участнику временно
+     * ([ChipAssignments]) и освобождается при сохранении результата.
+     */
+    val chipReuse = bool("chip_reuse").default(false)
+
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)

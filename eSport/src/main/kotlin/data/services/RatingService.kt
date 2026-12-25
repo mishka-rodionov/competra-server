@@ -249,18 +249,24 @@ class RatingService {
 
             if (mappedGroupIds.isEmpty()) return@forEach
 
-            val results = OrienteeringResults.selectAll()
+            // Место участника в группе: у соревнования с заходами — место в итоге по заходам.
+            val placed: List<Pair<String, Int>> = RunTotals.totalsByGroup(competitionId)?.let { totals ->
+                mappedGroupIds.flatMap { groupId ->
+                    totals[groupId].orEmpty()
+                        .filter { it.status == "FINISHED" }
+                        .mapNotNull { total -> total.rank?.let { total.participantId to it } }
+                }
+            } ?: OrienteeringResults.selectAll()
                 .where {
                     (OrienteeringResults.competitionId eq competitionId) and
                         (OrienteeringResults.groupId inList mappedGroupIds) and
                         (OrienteeringResults.status eq "FINISHED")
                 }
-                .toList()
+                .mapNotNull { row -> row[OrienteeringResults.rank]?.let { row[OrienteeringResults.participantId] to it } }
 
-            results.forEach { resultRow ->
-                val place = resultRow[OrienteeringResults.rank] ?: return@forEach
+            placed.forEach { (placedParticipantId, place) ->
                 val participant = OrienteeringParticipants.selectAll()
-                    .where { OrienteeringParticipants.id eq resultRow[OrienteeringResults.participantId] }
+                    .where { OrienteeringParticipants.id eq placedParticipantId }
                     .singleOrNull() ?: return@forEach
 
                 val participantUserId = participant[OrienteeringParticipants.userId]
@@ -277,7 +283,7 @@ class RatingService {
                     .add(
                         Contribution(
                             competitionId, place, RatingPointsTable.pointsForPlace(place),
-                            resultRow[OrienteeringResults.participantId],
+                            placedParticipantId,
                         )
                     )
             }

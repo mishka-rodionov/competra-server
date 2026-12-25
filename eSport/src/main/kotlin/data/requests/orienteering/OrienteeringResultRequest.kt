@@ -22,6 +22,12 @@ data class OrienteeringResultRequest(
     @SerializedName("isStatusManual") val isStatusManual: Boolean? = null,
     /** Время считывания чипа на финише (Unix ms). null — не менять. */
     @SerializedName("readAt") val readAt: Long? = null,
+    /** Заход ([com.competra.data.database.entity.CompetitionRuns]); null — соревнование без заходов. */
+    @SerializedName("runId") val runId: String? = null,
+    /** Каким чипом бежали. null — не менять. */
+    @SerializedName("chipNumber") val chipNumber: Long? = null,
+    /** `clearTime` чипа на момент считывания (Unix ms). null — не менять. */
+    @SerializedName("chipClearTime") val chipClearTime: Long? = null,
     @SerializedName("serverUpdatedAt") val serverUpdatedAt: Long? = null
 )
 

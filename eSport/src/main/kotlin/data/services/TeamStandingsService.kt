@@ -43,7 +43,27 @@ class TeamStandingsService {
             .where { OrienteeringParticipants.competitionId eq competitionId }
             .associateBy { it[OrienteeringParticipants.id] }
 
-        val entries = OrienteeringResults.selectAll()
+        // Соревнование с заходами: в зачёт идёт итог по зачётным заходам (сумма времени, место в итоге).
+        val runTotals = RunTotals.totalsByGroup(competitionId)
+        val entries = if (runTotals != null) {
+            runTotals.flatMap { (groupId, totals) ->
+                totals.mapNotNull { total ->
+                    val participant = participants[total.participantId] ?: return@mapNotNull null
+                    TeamStandingEntry(
+                        participantId = total.participantId,
+                        firstName = participant[OrienteeringParticipants.firstName],
+                        lastName = participant[OrienteeringParticipants.lastName],
+                        groupId = groupId,
+                        commandName = participant[OrienteeringParticipants.commandName],
+                        status = total.status,
+                        rank = total.rank,
+                        totalTime = total.totalSeconds,
+                        penaltyTime = 0L,
+                        isOutOfCompetition = participant[OrienteeringParticipants.isOutOfCompetition]
+                    )
+                }
+            }
+        } else OrienteeringResults.selectAll()
             .where { OrienteeringResults.competitionId eq competitionId }
             .mapNotNull { row ->
                 val participant = participants[row[OrienteeringResults.participantId]] ?: return@mapNotNull null

@@ -24,6 +24,18 @@ object OrienteeringResults : Table("orienteering_results") {
 
     /** Время считывания чипа на финише (Unix ms); null — неизвестно. */
     val readAt = long("read_at").nullable()
+
+    /**
+     * Заход ([CompetitionRuns.id]); null — соревнование без заходов. Уникальность
+     * (participant_id, run_id) — индекс в Databases.kt.
+     */
+    val runId = varchar("run_id", 36).nullable()
+
+    /** Каким чипом бежали (у участника в режиме переиспользования «своего» чипа нет). */
+    val chipNumber = long("chip_number").nullable()
+
+    /** `clearTime` чипа на момент считывания (Unix ms) — для истории и разбора. */
+    val chipClearTime = long("chip_clear_time").nullable()
     val updatedAt = long("updated_at").default(0L)
 
     override val primaryKey = PrimaryKey(id)

@@ -113,14 +113,14 @@ internal object DiaryRaceWorkouts {
         val line = RaceDiary.resultLine(entry.summary)
         val competitionStart = orient?.get(OrienteeringCompetitions.startTime) ?: comp[Competitions.startDate]
         val startMs = RaceDiary.raceStartMs(
-            resultStart = entry.result?.get(OrienteeringResults.startTime),
+            resultStart = entry.resultStartMs,
             protocolStart = participant[OrienteeringParticipants.startTime],
             competitionStart = competitionStart
         )
         val duration = RaceDiary.raceDurationSeconds(
-            totalTimeSeconds = entry.result?.get(OrienteeringResults.totalTime),
+            totalTimeSeconds = entry.totalTimeSeconds,
             startMs = startMs,
-            readAtMs = entry.result?.get(OrienteeringResults.readAt)
+            readAtMs = entry.readAtMs
         )
 
         if (existing != null) {

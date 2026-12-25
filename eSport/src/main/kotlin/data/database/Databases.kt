@@ -10,7 +10,10 @@ import com.competra.data.util.requireEnv
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
+import com.competra.data.database.entity.ChipAssignments
 import com.competra.data.database.entity.CompetitionNotifications
+import com.competra.data.database.entity.CompetitionRuns
+import com.competra.data.database.entity.RunGroupDistances
 import com.competra.data.database.entity.CompetitionOrganizers
 import com.competra.data.database.entity.Competitions
 import com.competra.data.database.entity.DeviceTokens
@@ -154,7 +157,10 @@ fun Application.configureDatabases() {
             RatingGroupMappings,
             CompetitionNotifications,
             CompetitionOrganizers,
-            ParticipantLinkRequests
+            ParticipantLinkRequests,
+            CompetitionRuns,
+            RunGroupDistances,
+            ChipAssignments
         )
         // Добавляем колонки, которых может не быть в уже существующей таблице
         exec("ALTER TABLE workouts ADD COLUMN IF NOT EXISTS track TEXT")
@@ -280,6 +286,19 @@ fun Application.configureDatabases() {
         exec("ALTER TABLE participant_groups ADD COLUMN IF NOT EXISTS team_counted_results INTEGER")
         exec("ALTER TABLE orienteering_results ADD COLUMN IF NOT EXISTS total_score INTEGER")
         exec("ALTER TABLE orienteering_results ADD COLUMN IF NOT EXISTS score_penalty INTEGER NOT NULL DEFAULT 0")
+        // Спортивный лабиринт и переиспользование чипов (docs/specs/labyrinth.md, chip-reuse.md в competra-android).
+        // Таблицы competition_runs, run_group_distances, chip_assignments создаёт SchemaUtils.create выше.
+        exec("ALTER TABLE orienteering_competitions ADD COLUMN IF NOT EXISTS discipline VARCHAR(20) NOT NULL DEFAULT 'CLASSIC'")
+        exec("ALTER TABLE orienteering_competitions ADD COLUMN IF NOT EXISTS runs_aggregation VARCHAR(20) NOT NULL DEFAULT 'SUM'")
+        exec("ALTER TABLE orienteering_competitions ADD COLUMN IF NOT EXISTS mispunch_policy VARCHAR(20) NOT NULL DEFAULT 'DISQUALIFY'")
+        exec("ALTER TABLE orienteering_competitions ADD COLUMN IF NOT EXISTS mispunch_penalty_seconds INTEGER")
+        exec("ALTER TABLE orienteering_competitions ADD COLUMN IF NOT EXISTS chip_reuse BOOLEAN NOT NULL DEFAULT FALSE")
+        exec("ALTER TABLE orienteering_results ADD COLUMN IF NOT EXISTS run_id VARCHAR(36)")
+        exec("ALTER TABLE orienteering_results ADD COLUMN IF NOT EXISTS chip_number BIGINT")
+        exec("ALTER TABLE orienteering_results ADD COLUMN IF NOT EXISTS chip_clear_time BIGINT")
+        // NULL в run_id (соревнование без заходов) уникальностью не ограничивается — классика как раньше.
+        exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_orienteering_results_participant_run ON orienteering_results (participant_id, run_id)")
+        exec("CREATE INDEX IF NOT EXISTS ix_chip_assignments_participant ON chip_assignments (competition_id, participant_id)")
         // updated_at — серверная сторона serverUpdatedAt в Android-клиенте.
         // Колонка объявлена в Exposed Table-объектах (default(0L)), но в существующих
         // PostgreSQL-таблицах её нет — нужны идемпотентные ALTER'ы для каждой таблицы.

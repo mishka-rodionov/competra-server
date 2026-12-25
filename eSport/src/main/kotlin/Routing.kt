@@ -11,6 +11,10 @@ import com.competra.data.routing.diaryRoutes
 import com.competra.data.routing.deviceConnectionRoutes
 import com.competra.data.services.DeviceConnectionService
 import com.competra.data.routing.orienteeringPublicRoutes
+import com.competra.data.routing.competitionRunsPublicRoutes
+import com.competra.data.routing.competitionRunsRoutes
+import com.competra.data.services.ChipAssignmentService
+import com.competra.data.services.CompetitionRunService
 import com.competra.data.routing.orienteeringRoutes
 import com.competra.data.routing.participantLinkRoutes
 import com.competra.data.routing.ratingPublicRoutes
@@ -75,6 +79,8 @@ fun Application.configureRouting() {
     val uploadService = UploadService()
     val distanceService = DistanceService(uploadService)
     val teamStandingsService = TeamStandingsService()
+    val competitionRunService = CompetitionRunService()
+    val chipAssignmentService = ChipAssignmentService()
     val organizerService = CompetitionOrganizerService()
     val deviceTokenService = DeviceTokenService()
     val fcmService = FcmService(deviceTokenService)
@@ -100,6 +106,7 @@ fun Application.configureRouting() {
 
         route("/api") {
             orienteeringPublicRoutes(competitionService, participantService, resultService, groupService, organizerService, distanceService, teamStandingsService)
+            competitionRunsPublicRoutes(competitionRunService)
             clubsPublicRoutes(clubService, clubMemberService)
             teamsPublicRoutes(teamService, teamMemberService)
             ratingPublicRoutes(ratingService)
@@ -148,6 +155,7 @@ fun Application.configureRouting() {
                 }
 
                 orienteeringRoutes(competitionService, groupService, participantService, resultService, distanceService, organizerService)
+                competitionRunsRoutes(competitionRunService, chipAssignmentService)
                 deviceRoutes(deviceTokenService, fcmService)
                 diaryRoutes(diaryWorkoutService, trainingCourseService, plannedSessionService, RaceResultService(), SeasonService(), PlanTemplateService())
                 deviceConnectionRoutes(DeviceConnectionService())

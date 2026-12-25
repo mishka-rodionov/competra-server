@@ -34,5 +34,15 @@ data class OrienteeringCompetitionResponse(
     @SerializedName("drawCorridors") val drawCorridors: Int? = null,
     /** Зазор жеребьёвки по дистанциям (в стартовых интервалах). */
     @SerializedName("drawGap") val drawGap: Int? = null,
+    /** [com.competra.domain.orienteering.CompetitionDiscipline]: CLASSIC / LABYRINTH. */
+    @SerializedName("discipline") val discipline: String = "CLASSIC",
+    /** [com.competra.domain.orienteering.RunsAggregation]: SUM. */
+    @SerializedName("runsAggregation") val runsAggregation: String = "SUM",
+    /** [com.competra.domain.orienteering.MispunchPolicy]: DISQUALIFY / PENALTY. */
+    @SerializedName("mispunchPolicy") val mispunchPolicy: String = "DISQUALIFY",
+    /** Штраф за ошибку в секундах при PENALTY. */
+    @SerializedName("mispunchPenaltySeconds") val mispunchPenaltySeconds: Int? = null,
+    /** Переиспользование чипов. */
+    @SerializedName("chipReuse") val chipReuse: Boolean = false,
     @SerializedName("updatedAt") val updatedAt: Long = 0L
 )

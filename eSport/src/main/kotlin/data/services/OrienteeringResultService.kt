@@ -116,6 +116,26 @@ class OrienteeringResultService(
         }
         requireResultEditAccess(req.competitionId, callerUserId)
 
+        if (req.runId != null) {
+            // Уникальность (participant_id, run_id): новый результат того же участника в том же заходе
+            // (другое устройство, повторное считывание) заменяет прежний — побеждает последний.
+            OrienteeringResults.selectAll()
+                .where {
+                    // Права проверены только на req.competitionId: результат чужого соревнования не удаляем.
+                    (OrienteeringResults.competitionId eq req.competitionId) and
+                    (OrienteeringResults.participantId eq req.participantId) and
+                    (OrienteeringResults.runId eq req.runId)
+                }
+                .map { it[OrienteeringResults.id] }
+                .filter { it != req.id }
+                .forEach { staleId ->
+                    @Suppress("DEPRECATION")
+                    SplitTimes.deleteWhere { resultId eq staleId }
+                    @Suppress("DEPRECATION")
+                    OrienteeringResults.deleteWhere { OrienteeringResults.id eq staleId }
+                }
+        }
+
         if (existing == null) {
             OrienteeringResults.insert {
                 it[id] = req.id
@@ -134,6 +154,9 @@ class OrienteeringResultService(
                 it[isEdited] = req.isEdited
                 it[isStatusManual] = req.isStatusManual ?: false
                 it[readAt] = req.readAt
+                it[runId] = req.runId
+                it[chipNumber] = req.chipNumber
+                it[chipClearTime] = req.chipClearTime
                 it[updatedAt] = now
             }
         } else {
@@ -154,6 +177,10 @@ class OrienteeringResultService(
                 // Старые клиенты и веб эти поля не присылают — сохраняем текущие значения.
                 req.isStatusManual?.let { manual -> it[isStatusManual] = manual }
                 req.readAt?.let { read -> it[readAt] = read }
+                // Заход меняется только у клиентов, которые о нём знают; веб присылает runId всегда.
+                req.runId?.let { run -> it[runId] = run }
+                req.chipNumber?.let { chip -> it[chipNumber] = chip }
+                req.chipClearTime?.let { clear -> it[chipClearTime] = clear }
                 it[updatedAt] = now
             }
         }
@@ -209,6 +236,9 @@ class OrienteeringResultService(
         isEdited = this[OrienteeringResults.isEdited],
         isStatusManual = this[OrienteeringResults.isStatusManual],
         readAt = this[OrienteeringResults.readAt],
+        runId = this[OrienteeringResults.runId],
+        chipNumber = this[OrienteeringResults.chipNumber],
+        chipClearTime = this[OrienteeringResults.chipClearTime],
         updatedAt = this[OrienteeringResults.updatedAt]
     )
 

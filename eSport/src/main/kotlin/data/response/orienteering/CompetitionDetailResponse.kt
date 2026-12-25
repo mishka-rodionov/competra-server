@@ -73,6 +73,16 @@ data class CompetitionDetailResponse(
     val teamScoring: TeamScoringResponse? = null,
     /** Режим «Регистрация на финише»: участники заводятся при считывании чипа на финише. */
     val isFinishRegistration: Boolean = false,
+    /** [com.competra.domain.orienteering.CompetitionDiscipline]: CLASSIC / LABYRINTH. */
+    val discipline: String = "CLASSIC",
+    /** true, если у соревнования есть заходы — результаты по заходам и итог (`GET .../standings`). */
+    val hasRuns: Boolean = false,
+    /** [com.competra.domain.orienteering.MispunchPolicy]: DISQUALIFY / PENALTY. */
+    val mispunchPolicy: String = "DISQUALIFY",
+    /** Штраф за ошибку в секундах при PENALTY. */
+    val mispunchPenaltySeconds: Int? = null,
+    /** Переиспользование чипов: номер чипа у результата, а не у участника. */
+    val chipReuse: Boolean = false,
     val registrationStart: Long?,
     val registrationEnd: Long?,
     val maxParticipants: Int?,

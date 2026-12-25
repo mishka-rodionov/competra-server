@@ -46,5 +46,18 @@ data class OrienteeringCompetitionRequest(
     @SerializedName("drawMode") val drawMode: String? = null,
     @SerializedName("drawCorridors") val drawCorridors: Int? = null,
     @SerializedName("drawGap") val drawGap: Int? = null,
+    /** [com.competra.domain.orienteering.CompetitionDiscipline]: CLASSIC / LABYRINTH. null — не менять (у нового — CLASSIC). */
+    @SerializedName("discipline") val discipline: String? = null,
+    /** [com.competra.domain.orienteering.RunsAggregation]: SUM. null — не менять. */
+    @SerializedName("runsAggregation") val runsAggregation: String? = null,
+    /**
+     * [com.competra.domain.orienteering.MispunchPolicy]: DISQUALIFY / PENALTY. null — не менять
+     * (у нового — DISQUALIFY); вместе с ним сохраняется [mispunchPenaltySeconds].
+     */
+    @SerializedName("mispunchPolicy") val mispunchPolicy: String? = null,
+    /** Штраф за ошибку в секундах; учитывается только вместе с [mispunchPolicy]. */
+    @SerializedName("mispunchPenaltySeconds") val mispunchPenaltySeconds: Int? = null,
+    /** Переиспользование чипов. null — не менять (у нового — false). */
+    @SerializedName("chipReuse") val chipReuse: Boolean? = null,
     @SerializedName("serverUpdatedAt") val serverUpdatedAt: Long? = null
 )

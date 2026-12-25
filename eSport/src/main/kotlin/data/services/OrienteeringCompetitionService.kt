@@ -21,6 +21,9 @@ import com.competra.data.response.orienteering.OrienteeringCompetitionResponse
 import com.competra.data.response.orienteering.ParticipantGroupDetailResponse
 import com.competra.UserService
 import com.competra.domain.orienteering.ByChoiceMode
+import com.competra.domain.orienteering.CompetitionDiscipline
+import com.competra.domain.orienteering.MispunchPolicy
+import com.competra.domain.orienteering.RunsAggregation
 import com.competra.domain.orienteering.DrawMode
 import com.competra.domain.orienteering.OvertimePolicy
 import com.competra.domain.orienteering.OvertimePolicies
@@ -174,6 +177,11 @@ class OrienteeringCompetitionService(
         drawMode = orient[OrienteeringCompetitions.drawMode],
         drawCorridors = orient[OrienteeringCompetitions.drawCorridors],
         drawGap = orient[OrienteeringCompetitions.drawGap],
+        discipline = orient[OrienteeringCompetitions.discipline],
+        runsAggregation = orient[OrienteeringCompetitions.runsAggregation],
+        mispunchPolicy = orient[OrienteeringCompetitions.mispunchPolicy],
+        mispunchPenaltySeconds = orient[OrienteeringCompetitions.mispunchPenaltySeconds],
+        chipReuse = orient[OrienteeringCompetitions.chipReuse],
         updatedAt = orient[OrienteeringCompetitions.updatedAt]
     )
 
@@ -287,9 +295,12 @@ class OrienteeringCompetitionService(
             .where { Distances.competitionId eq competitionId }
             .map { it[Distances.id] }
             .toSet()
+        val groupsWithRunDistances = RunTotals.groupsWithRunDistances(competitionId, distanceIds)
         return ParticipantGroups.selectAll()
             .where { ParticipantGroups.competitionId eq competitionId }
             .filter { row -> row[ParticipantGroups.distanceId].let { it == null || it !in distanceIds } }
+            // У соревнования с заходами дистанция группы — в сетке «группа × заход».
+            .filter { row -> row[ParticipantGroups.id] !in groupsWithRunDistances }
             .filter { row ->
                 val resultIds = OrienteeringResults.select(OrienteeringResults.id)
                     .where { OrienteeringResults.groupId eq row[ParticipantGroups.id] }
@@ -460,6 +471,26 @@ class OrienteeringCompetitionService(
         val newDrawGap = if (requestedDrawMode != null) req.drawGap
             else existingOrient?.get(OrienteeringCompetitions.drawGap)
 
+        // Лабиринт и переиспользование чипов: null — клиент поле не знает (веб до фичи), сохраняем текущее.
+        val newDiscipline = CompetitionDiscipline.fromStringOrNull(req.discipline)?.name
+            ?: existingOrient?.get(OrienteeringCompetitions.discipline)
+            ?: CompetitionDiscipline.DEFAULT.name
+        val newRunsAggregation = RunsAggregation.fromStringOrNull(req.runsAggregation)?.name
+            ?: existingOrient?.get(OrienteeringCompetitions.runsAggregation)
+            ?: RunsAggregation.DEFAULT.name
+        val requestedMispunchPolicy = MispunchPolicy.fromStringOrNull(req.mispunchPolicy)
+        val newMispunchPolicy = requestedMispunchPolicy?.name
+            ?: existingOrient?.get(OrienteeringCompetitions.mispunchPolicy)
+            ?: MispunchPolicy.DEFAULT.name
+        val newMispunchPenaltySeconds = if (requestedMispunchPolicy != null) {
+            req.mispunchPenaltySeconds?.takeIf { it > 0 }
+        } else {
+            existingOrient?.get(OrienteeringCompetitions.mispunchPenaltySeconds)
+        }
+        val newChipReuse = req.chipReuse
+            ?: existingOrient?.get(OrienteeringCompetitions.chipReuse)
+            ?: false
+
         // Политики КВ по виду дистанции (по времени / по баллам). Клиент, не знающий о формате на
         // дистанции, присылает только legacy overtimePolicy — она относится к виду формата по
         // умолчанию, политика другого вида сохраняется. Ничего не прислано — сохраняем выбранные,
@@ -506,6 +537,11 @@ class OrienteeringCompetitionService(
                 it[drawMode] = newDrawMode
                 it[drawCorridors] = newDrawCorridors
                 it[drawGap] = newDrawGap
+                it[discipline] = newDiscipline
+                it[runsAggregation] = newRunsAggregation
+                it[mispunchPolicy] = newMispunchPolicy
+                it[mispunchPenaltySeconds] = newMispunchPenaltySeconds
+                it[chipReuse] = newChipReuse
                 it[updatedAt] = now
             }
         } else {
@@ -526,6 +562,11 @@ class OrienteeringCompetitionService(
                 it[drawMode] = newDrawMode
                 it[drawCorridors] = newDrawCorridors
                 it[drawGap] = newDrawGap
+                it[discipline] = newDiscipline
+                it[runsAggregation] = newRunsAggregation
+                it[mispunchPolicy] = newMispunchPolicy
+                it[mispunchPenaltySeconds] = newMispunchPenaltySeconds
+                it[chipReuse] = newChipReuse
                 it[updatedAt] = now
             }
         }
@@ -805,6 +846,11 @@ class OrienteeringCompetitionService(
                 ?: ByChoiceMode.DEFAULT.name,
             teamScoring = TeamScoringJson.toResponse(orient?.get(OrienteeringCompetitions.teamScoring)),
             isFinishRegistration = orient?.get(OrienteeringCompetitions.isFinishRegistration) ?: false,
+            discipline = orient?.get(OrienteeringCompetitions.discipline) ?: CompetitionDiscipline.DEFAULT.name,
+            hasRuns = RunTotals.hasRuns(competitionId),
+            mispunchPolicy = orient?.get(OrienteeringCompetitions.mispunchPolicy) ?: MispunchPolicy.DEFAULT.name,
+            mispunchPenaltySeconds = orient?.get(OrienteeringCompetitions.mispunchPenaltySeconds),
+            chipReuse = orient?.get(OrienteeringCompetitions.chipReuse) ?: false,
             isMixedFormat = isMixedFormat,
             coordinates = if (comp[Competitions.latitude] != null && comp[Competitions.longitude] != null)
                 CoordinatesResponse(comp[Competitions.latitude]!!, comp[Competitions.longitude]!!)

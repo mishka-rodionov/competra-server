@@ -13,9 +13,11 @@ import com.competra.domain.orienteering.ranksByScore
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNull
 
 /**
  * Пересчёт мест в группе и применение политики контрольного времени (КВ).
@@ -70,6 +72,21 @@ internal object ResultRanking {
      * Равные результаты делят место по [competitionRanks] (1, 1, 3).
      */
     fun recalculateGroup(competitionId: String, groupId: Long) {
+        // Соревнование с заходами: места внутри (группа, заход). Без заходов run_id = null —
+        // один проход, как раньше.
+        val runIds = OrienteeringResults.select(OrienteeringResults.runId)
+            .where { (OrienteeringResults.competitionId eq competitionId) and (OrienteeringResults.groupId eq groupId) }
+            .map { it[OrienteeringResults.runId] }
+            .distinct()
+            .ifEmpty { listOf(null) }
+        runIds.forEach { runId -> recalculateGroupRun(competitionId, groupId, runId) }
+    }
+
+    /**
+     * Пересчёт мест и статусов КВ в группе внутри одного захода ([runId] = null — соревнование без
+     * заходов). Дистанция (и формат) — из сетки «группа × заход», без заходов — у группы.
+     */
+    fun recalculateGroupRun(competitionId: String, groupId: Long, runId: String?) {
         val orient = OrienteeringCompetitions.selectAll()
             .where { OrienteeringCompetitions.id eq competitionId }
             .singleOrNull()
@@ -80,7 +97,8 @@ internal object ResultRanking {
         val groupLimitMinutes = group?.get(ParticipantGroups.timeLimitMinutes)
 
         // Формат — у дистанции группы, иначе соревнования (группа без дистанции — соревнования).
-        val distance = group?.get(ParticipantGroups.distanceId)?.let { distanceId ->
+        val distanceIdForRun = if (runId != null) RunTotals.runDistanceId(runId, groupId) else group?.get(ParticipantGroups.distanceId)
+        val distance = distanceIdForRun?.let { distanceId ->
             Distances.selectAll().where { Distances.id eq distanceId }.singleOrNull()
         }
         val competitionDirection = orient?.get(OrienteeringCompetitions.direction)
@@ -110,6 +128,7 @@ internal object ResultRanking {
             .where {
                 (OrienteeringResults.competitionId eq competitionId) and
                 (OrienteeringResults.groupId eq groupId) and
+                (if (runId == null) OrienteeringResults.runId.isNull() else (OrienteeringResults.runId eq runId)) and
                 (OrienteeringResults.status inList listOf(STATUS_FINISHED, STATUS_OVERTIME))
             }
             .toList()

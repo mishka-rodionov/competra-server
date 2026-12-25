@@ -18,7 +18,13 @@ internal data class RaceEntry(
     val result: ResultRow?,
     val distanceId: Long?,
     val distanceMeters: Int?,
-    val climbMeters: Int?
+    val climbMeters: Int?,
+    /** Старт по результату (у соревнования с заходами — старт первого захода), Unix ms. */
+    val resultStartMs: Long? = result?.get(OrienteeringResults.startTime),
+    /** Время на дистанции, с (у соревнования с заходами — сумма зачётных заходов со штрафом). */
+    val totalTimeSeconds: Long? = result?.get(OrienteeringResults.totalTime),
+    /** Считывание чипа (у соревнования с заходами — последнего захода), Unix ms. */
+    val readAtMs: Long? = result?.get(OrienteeringResults.readAt)
 )
 
 /** Чтение результата участника для дневника (этап 3в). Вызывается внутри открытой транзакции. */
@@ -28,6 +34,7 @@ internal object RaceResults {
     fun entryOf(participant: ResultRow): RaceEntry {
         val participantId = participant[OrienteeringParticipants.id]
         val competitionId = participant[OrienteeringParticipants.competitionId]
+        RunTotals.totalsByGroup(competitionId)?.let { totals -> return runEntryOf(participant, totals) }
         val result = OrienteeringResults.selectAll()
             .where { OrienteeringResults.participantId eq participantId }
             .maxByOrNull { it[OrienteeringResults.updatedAt] }
@@ -72,6 +79,47 @@ internal object RaceResults {
             distanceId = distance?.get(Distances.id),
             distanceMeters = distance?.get(Distances.lengthMeters)?.takeIf { it > 0 },
             climbMeters = distance?.get(Distances.climbMeters)?.takeIf { it > 0 }
+        )
+    }
+
+    /**
+     * Соревнование с заходами (docs/specs/labyrinth.md): одна тренировка-старт с итогом по зачётным
+     * заходам — сумма времени, место в итоге, отставание от лидера итога. Дистанции у заходов разные,
+     * поэтому длина и набор не заполняются.
+     */
+    private fun runEntryOf(participant: ResultRow, totals: Map<Long, List<com.competra.domain.orienteering.RunTotal>>): RaceEntry {
+        val participantId = participant[OrienteeringParticipants.id]
+        val groupId = participant[OrienteeringParticipants.groupId]
+        val groupTotals = totals[groupId].orEmpty()
+        val mine = groupTotals.firstOrNull { it.participantId == participantId }
+        val results = OrienteeringResults.selectAll()
+            .where { OrienteeringResults.participantId eq participantId }
+            .toList()
+        val group = ParticipantGroups.selectAll().where { ParticipantGroups.id eq groupId }.singleOrNull()
+        val ranked = groupTotals.filter { it.rank != null }
+        val leader = ranked.filter { it.rank == 1 }.mapNotNull { it.totalSeconds }.minOrNull()
+        val gap = if (mine?.rank != null && leader != null) mine.totalSeconds?.minus(leader) else null
+        val summary = RaceResultSummary(
+            status = mine?.status?.takeIf { results.isNotEmpty() },
+            rank = mine?.rank,
+            rankedCount = ranked.size,
+            totalTimeSeconds = mine?.totalSeconds,
+            penaltySeconds = 0L,
+            gapSeconds = gap,
+            totalScore = null,
+            ranksByScore = false,
+            isOutOfCompetition = participant[OrienteeringParticipants.isOutOfCompetition],
+            groupName = group?.get(ParticipantGroups.title) ?: participant[OrienteeringParticipants.groupName]
+        )
+        return RaceEntry(
+            summary = summary,
+            result = results.maxByOrNull { it[OrienteeringResults.updatedAt] },
+            distanceId = null,
+            distanceMeters = null,
+            climbMeters = null,
+            resultStartMs = results.mapNotNull { it[OrienteeringResults.startTime] }.minOrNull(),
+            totalTimeSeconds = mine?.totalSeconds,
+            readAtMs = results.mapNotNull { it[OrienteeringResults.readAt] }.maxOrNull()
         )
     }
 }
